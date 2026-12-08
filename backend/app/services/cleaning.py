@@ -1,0 +1,218 @@
+
+from pathlib import Path
+from uuid import uuid4
+import json
+
+import pandas as pd
+
+from app.services.profiling import load_dataset
+from app.storage.dataset_registry import get_connection
+
+
+def generate_cleaning_proposals(file_path, file_format):
+    df = load_dataset(file_path, file_format)
+    proposals = []
+
+    # 1. Detect missing values
+    for column in df.columns:
+        missing = int(df[column].isna().sum())
+
+        if missing == 0:
+            continue
+
+        if pd.api.types.is_numeric_dtype(df[column]):
+            strategy = "median"
+        else:
+            strategy = "mode"
+
+        if strategy == "mode" and df[column].dropna().empty:
+            continue
+
+        proposals.append({
+            "proposal_id": f"fill_missing:{column}",
+            "issue": "missing_values",
+            "column": str(column),
+            "affected_rows": missing,
+            "suggested_action": f"Fill missing values using {strategy}",
+            "strategy": strategy
+        })
+
+    # 2. Detect duplicate rows
+    duplicates = int(df.duplicated().sum())
+
+    if duplicates:
+        proposals.append({
+            "proposal_id": "remove_duplicates",
+            "issue": "duplicate_rows",
+            "column": None,
+            "affected_rows": duplicates,
+            "suggested_action": "Remove duplicate rows",
+            "strategy": "drop_duplicates"
+        })
+
+    # 3. Detect extra whitespace
+    for column in df.select_dtypes(include=["object", "string"]).columns:
+        values = df[column].dropna().astype(str)
+
+        affected = int(
+            values.map(lambda value: value != value.strip()).sum()
+        )
+
+        if affected:
+            proposals.append({
+                "proposal_id": f"trim_whitespace:{column}",
+                "issue": "extra_whitespace",
+                "column": str(column),
+                "affected_rows": affected,
+                "suggested_action": "Remove leading and trailing whitespace",
+                "strategy": "strip"
+            })
+
+    return {
+        "total_rows": len(df),
+        "total_columns": len(df.columns),
+        "total_proposals": len(proposals),
+        "proposals": proposals
+    }
+
+
+def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
+
+    df = load_dataset(file_path, file_format).copy()
+
+    available = generate_cleaning_proposals(
+        file_path,
+        file_format
+    )
+
+    proposal_map = {
+        item["proposal_id"]: item
+        for item in available["proposals"]
+    }
+
+    # Validate approved proposal IDs
+    invalid_ids = [
+        proposal_id
+        for proposal_id in approved_ids
+        if proposal_id not in proposal_map
+    ]
+
+    if invalid_ids:
+        raise ValueError(
+            f"Invalid or outdated proposal IDs: {invalid_ids}"
+        )
+
+    changes = []
+
+    # Apply approved cleaning operations
+    for proposal_id in approved_ids:
+
+        proposal = proposal_map[proposal_id]
+        column = proposal["column"]
+        strategy = proposal["strategy"]
+
+        if strategy == "median":
+            value = df[column].median()
+            df[column] = df[column].fillna(value)
+
+        elif strategy == "mode":
+            modes = df[column].mode(dropna=True)
+
+            if not modes.empty:
+                value = modes.iloc[0]
+                df[column] = df[column].fillna(value)
+            else:
+                continue
+
+        elif strategy == "drop_duplicates":
+            before = len(df)
+            df = df.drop_duplicates()
+            value = before - len(df)
+
+        elif strategy == "strip":
+            df[column] = df[column].map(
+                lambda item: item.strip()
+                if isinstance(item, str) else item
+            )
+            value = "whitespace removed"
+
+        changes.append({
+            "proposal_id": proposal_id,
+            "issue": proposal["issue"],
+            "column": column,
+            "action": proposal["suggested_action"],
+            "result": str(value)
+        })
+
+    # Save cleaned file separately
+    base_dir = Path(__file__).resolve().parents[2]
+
+    output_dir = base_dir / "cleaned"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    cleaned_id = f"clean_{uuid4().hex[:12]}"
+
+    output_path = output_dir / f"{cleaned_id}.{file_format}"
+
+    if file_format == "csv":
+        df.to_csv(output_path, index=False)
+
+    elif file_format == "tsv":
+        df.to_csv(output_path, sep="\t", index=False)
+
+    elif file_format == "xlsx":
+        df.to_excel(output_path, index=False)
+
+    elif file_format == "json":
+        df.to_json(output_path, orient="records", indent=2)
+
+    elif file_format == "parquet":
+        df.to_parquet(output_path, index=False)
+
+    else:
+        raise ValueError("Unsupported file format")
+
+    # Save cleaning run metadata
+    connection = get_connection()
+
+    try:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS cleaning_runs (
+                cleaned_id TEXT PRIMARY KEY,
+                source_dataset_id TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                approved_proposals TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        connection.execute("""
+            INSERT INTO cleaning_runs (
+                cleaned_id,
+                source_dataset_id,
+                file_path,
+                approved_proposals
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            cleaned_id,
+            dataset_id,
+            str(output_path),
+            json.dumps(changes)
+        ))
+
+        connection.commit()
+
+    finally:
+        connection.close()
+
+    return {
+        "cleaned_id": cleaned_id,
+        "source_dataset_id": dataset_id,
+        "cleaned_file": output_path.name,
+        "file_format": file_format,
+        "original_rows": len(load_dataset(file_path, file_format)),
+        "cleaned_rows": len(df),
+        "approved_operations": changes,
+        "message": "Cleaned dataset saved separately. Original file preserved."
+    }

@@ -1,0 +1,14 @@
+
+fastapi
+uvicorn[standard]
+python-multipart
+pandas
+numpy
+openpyxl
+pyarrow
+duckdb
+pydantic
+pytest
+httpx
+reportlab
+matplotlib
