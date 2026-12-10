@@ -1,0 +1,171 @@
+
+import json
+from unittest.mock import patch
+
+import pytest
+
+from ai_agent.contracts import (
+    AgentRequest,
+    DatasetProfile,
+    DatasetColumn,
+    Domain,
+)
+from ai_agent.planner import create_analysis_plan
+
+
+def create_sales_request():
+    """Create a reusable sales dataset request."""
+
+    return AgentRequest(
+        question="What is the total sales amount for each region?",
+        dataset_id="sales_001",
+        domain=Domain.SALES,
+        dataset_profile=DatasetProfile(
+            dataset_id="sales_001",
+            columns=[
+                DatasetColumn(name="product", data_type="object"),
+                DatasetColumn(name="sales_amount", data_type="float"),
+                DatasetColumn(name="region", data_type="object"),
+            ],
+        ),
+    )
+
+
+def valid_plan_data():
+    """Return a valid aggregation plan."""
+
+    return {
+        "intent": "aggregate",
+        "operation": "sum",
+        "column": "sales_amount",
+        "group_by": "region",
+        "filters": [],
+        "ascending": True,
+        "limit": 100,
+        "needs_clarification": False,
+        "assumptions": [],
+    }
+
+
+def test_planner_creates_sales_aggregation():
+    """Integration test using the actual local Qwen model."""
+
+    request = create_sales_request()
+
+    plan = create_analysis_plan(request)
+
+    assert plan.operation == "sum"
+    assert plan.column == "sales_amount"
+    assert plan.group_by == "region"
+    assert plan.needs_clarification is False
+
+
+def test_planner_uses_valid_llm_response():
+    """Test planner using a mocked valid LLM response."""
+
+    request = create_sales_request()
+
+    mock_response = json.dumps(valid_plan_data())
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=mock_response,
+    ):
+        plan = create_analysis_plan(request)
+
+    assert plan.intent.value == "aggregate"
+    assert plan.operation.value == "sum"
+    assert plan.column == "sales_amount"
+    assert plan.group_by == "region"
+
+
+def test_planner_rejects_malformed_json():
+    """Reject invalid JSON returned by the LLM."""
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value='{"intent": "aggregate"',
+    ):
+        with pytest.raises(ValueError, match="invalid JSON"):
+            create_analysis_plan(create_sales_request())
+
+
+def test_planner_rejects_invalid_dataset_column():
+    """Reject a column that does not exist in the dataset."""
+
+    data = valid_plan_data()
+    data["column"] = "revenue"
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=json.dumps(data),
+    ):
+        with pytest.raises(ValueError, match="Unknown dataset column"):
+            create_analysis_plan(create_sales_request())
+
+
+def test_planner_rejects_invalid_group_by_column():
+    """Reject an unknown grouping column."""
+
+    data = valid_plan_data()
+    data["group_by"] = "department"
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=json.dumps(data),
+    ):
+        with pytest.raises(ValueError, match="Unknown dataset column"):
+            create_analysis_plan(create_sales_request())
+
+
+def test_planner_rejects_unsupported_operation():
+    """Reject analytics operations unsupported by the backend."""
+
+    data = valid_plan_data()
+    data["operation"] = "mode"
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=json.dumps(data),
+    ):
+        with pytest.raises(ValueError, match="Invalid analysis plan"):
+            create_analysis_plan(create_sales_request())
+
+
+def test_planner_rejects_missing_operation():
+    """Reject aggregation plans without an operation."""
+
+    data = valid_plan_data()
+    data["operation"] = None
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=json.dumps(data),
+    ):
+        with pytest.raises(ValueError, match="Invalid analysis plan"):
+            create_analysis_plan(create_sales_request())
+
+
+def test_planner_handles_empty_llm_response():
+    """Reject empty LLM responses."""
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value="",
+    ):
+        with pytest.raises(ValueError, match="empty response"):
+            create_analysis_plan(create_sales_request())
+
+
+def test_planner_rejects_multiple_group_by_columns():
+    """Reject multiple grouping columns."""
+
+    data = valid_plan_data()
+    data["group_by"] = ["region", "product"]
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=json.dumps(data),
+    ):
+        with pytest.raises(ValueError, match="Multiple group_by columns"):
+            create_analysis_plan(create_sales_request())
