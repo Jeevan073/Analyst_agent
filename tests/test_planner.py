@@ -169,3 +169,101 @@ def test_planner_rejects_multiple_group_by_columns():
     ):
         with pytest.raises(ValueError, match="Multiple group_by columns"):
             create_analysis_plan(create_sales_request())
+
+# --------------------------------------------------
+# CLARIFICATION TESTS
+# --------------------------------------------------
+
+
+def test_planner_accepts_clarification_response():
+    """Accept a valid clarification plan without an operation."""
+
+    request = create_sales_request()
+
+    mock_response = json.dumps({
+        "intent": "aggregate",
+        "operation": None,
+        "column": None,
+        "group_by": "region",
+        "filters": [],
+        "sort_by": None,
+        "ascending": True,
+        "limit": 100,
+        "needs_clarification": True,
+        "clarification_question": (
+            "Should performance mean total sales, "
+            "profit, or number of orders?"
+        ),
+        "assumptions": [],
+    })
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=mock_response,
+    ):
+        plan = create_analysis_plan(request)
+
+    assert plan.needs_clarification is True
+    assert plan.operation is None
+    assert plan.column is None
+    assert plan.clarification_question is not None
+
+
+def test_planner_rejects_clarification_without_question():
+    """Reject clarification responses without a question."""
+
+    request = create_sales_request()
+
+    mock_response = json.dumps({
+        "intent": "aggregate",
+        "operation": None,
+        "column": None,
+        "group_by": None,
+        "filters": [],
+        "sort_by": None,
+        "ascending": True,
+        "limit": 100,
+        "needs_clarification": True,
+        "clarification_question": None,
+        "assumptions": [],
+    })
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=mock_response,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Invalid analysis plan",
+        ):
+            create_analysis_plan(request)
+
+
+def test_planner_rejects_empty_clarification_question():
+    """Reject empty clarification questions."""
+
+    request = create_sales_request()
+
+    mock_response = json.dumps({
+        "intent": "aggregate",
+        "operation": None,
+        "column": None,
+        "group_by": None,
+        "filters": [],
+        "sort_by": None,
+        "ascending": True,
+        "limit": 100,
+        "needs_clarification": True,
+        "clarification_question": "   ",
+        "assumptions": [],
+    })
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=mock_response,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Invalid analysis plan",
+        ):
+            create_analysis_plan(request)

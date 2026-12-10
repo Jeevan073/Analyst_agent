@@ -101,6 +101,11 @@ class FilterCondition(BaseModel):
 # 8. Structured analysis plan
 # --------------------------------------------------
 
+
+# --------------------------------------------------
+# 8. Structured analysis plan
+# --------------------------------------------------
+
 class AnalysisPlan(BaseModel):
     intent: Intent
 
@@ -122,7 +127,31 @@ class AnalysisPlan(BaseModel):
 
     @model_validator(mode="after")
     def validate_plan(self):
+
+        # ------------------------------------------
+        # 1. Validate clarification requests
+        # ------------------------------------------
+
+        if self.needs_clarification:
+
+            if (
+                self.clarification_question is None
+                or not self.clarification_question.strip()
+            ):
+                raise ValueError(
+                    "A clarification question is required."
+                )
+
+            # An incomplete aggregation is acceptable
+            # when the agent explicitly requests clarification.
+            return self
+
+        # ------------------------------------------
+        # 2. Normal aggregation validation
+        # ------------------------------------------
+
         if self.intent == Intent.AGGREGATE:
+
             if self.operation is None:
                 raise ValueError(
                     "Aggregate intent requires an operation."
@@ -136,12 +165,18 @@ class AnalysisPlan(BaseModel):
                     "This operation requires a column."
                 )
 
-        if self.needs_clarification and not self.clarification_question:
+        # ------------------------------------------
+        # 3. Reject unnecessary clarification text
+        # ------------------------------------------
+
+        if self.clarification_question is not None:
             raise ValueError(
-                "A clarification question is required."
+                "Clarification question supplied without "
+                "needs_clarification=True."
             )
 
         return self
+
 
 
 # --------------------------------------------------
