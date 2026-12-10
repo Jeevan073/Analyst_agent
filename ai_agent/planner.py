@@ -124,6 +124,28 @@ sort_by, ascending, limit, needs_clarification,
 clarification_question, assumptions.
 
 Never return explanatory text outside the JSON object.
+
+OPERATION SELECTION RULES:
+
+- "total", "sum", or "combined amount" means sum.
+- "average" or "mean" means mean.
+- "median" or "middle value" means median.
+- "maximum", "highest", or "largest" means max.
+- "minimum", "lowest", or "smallest" means min.
+- "count" or "number of non-empty values" means count.
+- "unique", "distinct", or "number of unique values" means distinct_count.
+- "number of rows", "number of records", or "total records" means count_rows.
+
+IMPORTANT COUNT RULES:
+
+- count_rows counts dataset records and does not require a column.
+- count counts non-null values in the specified column.
+- distinct_count counts unique values in the specified column.
+- If the user asks for the number of orders and an Order ID column exists, use distinct_count on Order ID.
+- Never use count_rows as a substitute for counting unique orders.
+- Never guess a metric or column when the user's question is ambiguous.
+- Numeric operations are sum, mean, median, min, and max.
+- Use the exact column names supplied in the dataset profile.
 """
 
 

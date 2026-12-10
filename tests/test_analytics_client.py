@@ -3,13 +3,16 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ai_agent.analytics_client import execute_analytics_request
 from ai_agent.contracts import (
     AnalysisPlan,
     AnalyticsOperation,
     FilterCondition,
     FilterOperator,
     Intent,
+)
+from ai_agent.analytics_client import (
+    execute_analytics_request,
+    fetch_dataset_profile,
 )
 
 
@@ -110,3 +113,55 @@ def test_http_client_refuses_clarification_plan():
             )
 
     mock_client.assert_not_called()
+
+def test_fetch_dataset_profile_maps_backend_response():
+
+    backend_response = {
+        "dataset_id": "sales_001",
+        "filename": "sales.csv",
+        "profile": {
+            "total_rows": 100,
+            "columns": [
+                {
+                    "column_name": "Sales",
+                    "data_type": "float64",
+                    "missing_values": 0,
+                },
+                {
+                    "column_name": "Region",
+                    "data_type": "str",
+                    "missing_values": 5,
+                },
+            ],
+        },
+    }
+
+    mock_response = MagicMock()
+    mock_response.json.return_value = backend_response
+
+    mock_client = MagicMock()
+    mock_client.__enter__.return_value.get.return_value = (
+        mock_response
+    )
+
+    with patch(
+        "ai_agent.analytics_client.httpx.Client",
+        return_value=mock_client,
+    ):
+
+        result = fetch_dataset_profile("sales_001")
+
+    assert result.dataset_id == "sales_001"
+    assert result.row_count == 100
+    assert len(result.columns) == 2
+
+    assert result.columns[0].name == "Sales"
+    assert result.columns[0].data_type == "float64"
+    assert result.columns[0].nullable is False
+
+    assert result.columns[1].name == "Region"
+    assert result.columns[1].nullable is True
+
+    mock_client.__enter__.return_value.get.assert_called_once_with(
+        "http://127.0.0.1:8000/api/datasets/sales_001/profile"
+    )

@@ -267,3 +267,36 @@ def test_planner_rejects_empty_clarification_question():
             match="Invalid analysis plan",
         ):
             create_analysis_plan(request)
+# --------------------------------------------------
+# ALL 8 ANALYTICS OPERATIONS
+# --------------------------------------------------
+
+@pytest.mark.parametrize(
+    "operation,column",
+    [
+        ("count", "sales_amount"),
+        ("count_rows", None),
+        ("sum", "sales_amount"),
+        ("mean", "sales_amount"),
+        ("median", "sales_amount"),
+        ("min", "sales_amount"),
+        ("max", "sales_amount"),
+        ("distinct_count", "product"),
+    ],
+)
+def test_planner_accepts_all_supported_operations(operation, column):
+    """Accept every analytics operation supported by the backend."""
+
+    data = valid_plan_data()
+    data["operation"] = operation
+    data["column"] = column
+    data["group_by"] = None
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=json.dumps(data),
+    ):
+        plan = create_analysis_plan(create_sales_request())
+
+    assert plan.operation.value == operation
+    assert plan.column == column

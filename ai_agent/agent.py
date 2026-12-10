@@ -5,7 +5,10 @@ from ai_agent.contracts import (
     Intent,
 )
 from ai_agent.planner import create_analysis_plan
-from ai_agent.analytics_client import execute_analytics_request
+from ai_agent.analytics_client import (
+    execute_analytics_request,
+    fetch_dataset_profile,
+)
 
 
 # --------------------------------------------------
@@ -17,15 +20,39 @@ def process_request(request: AgentRequest) -> AgentResponse:
     Coordinate the AI Data Analyst Agent.
 
     Flow:
-    1. Generate a structured analysis plan.
-    2. Stop if clarification is required.
-    3. Check whether the intent is supported.
-    4. Execute aggregation through the backend HTTP API.
-    5. Return the backend results.
+    1. Fetch the dataset profile if it was not supplied.
+    2. Generate a structured analysis plan.
+    3. Stop if clarification is required.
+    4. Check whether the intent is supported.
+    5. Execute aggregation through the backend HTTP API.
+    6. Return the backend results.
     """
 
     # ------------------------------------------
-    # STEP 1: Generate analysis plan
+    # STEP 1: Obtain dataset schema
+    # ------------------------------------------
+
+    try:
+        if request.dataset_profile is None:
+            dataset_profile = fetch_dataset_profile(
+                request.dataset_id
+            )
+
+            request = request.model_copy(
+                update={"dataset_profile": dataset_profile}
+            )
+
+    except Exception as error:
+        return AgentResponse(
+            status="error",
+            answer=f"Unable to fetch dataset profile: {error}",
+            plan=None,
+            results=None,
+            warnings=[],
+        )
+
+    # ------------------------------------------
+    # STEP 2: Generate analysis plan
     # ------------------------------------------
 
     try:
@@ -41,7 +68,7 @@ def process_request(request: AgentRequest) -> AgentResponse:
         )
 
     # ------------------------------------------
-    # STEP 2: Stop if clarification is required
+    # STEP 3: Stop if clarification is required
     # ------------------------------------------
 
     if plan.needs_clarification:
@@ -57,7 +84,7 @@ def process_request(request: AgentRequest) -> AgentResponse:
         )
 
     # ------------------------------------------
-    # STEP 3: Check supported intent
+    # STEP 4: Check supported intent
     # ------------------------------------------
 
     if plan.intent != Intent.AGGREGATE:
@@ -77,7 +104,7 @@ def process_request(request: AgentRequest) -> AgentResponse:
         )
 
     # ------------------------------------------
-    # STEP 4: Execute through backend HTTP API
+    # STEP 5: Execute through backend HTTP API
     # ------------------------------------------
 
     try:
