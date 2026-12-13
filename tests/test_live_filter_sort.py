@@ -7,14 +7,14 @@ DATASET_ID = "ds_e8f0c264b3694158b1214a82c38afaa9"
 
 
 TEST_CASES = [
-    "Show total Sales for California.",
-    "Calculate total Sales where Sales is greater than 500.",
-    "Show total Sales for Technology products in the East region.",
-    "Show the top 5 states by total Sales.",
-    "Show the bottom 5 states by total Sales.",
-    "Show the top 10 products by Profit.",
+    "Show total Sales by Region.",
+    "Show total Sales for Atlantis.",
+    "Calculate total Sales where Sales is greater than 999999999.",
+    "Show average Profit for Furniture in the West region.",
+    "Show the top 1000 states by total Sales.",
+    "Calculate the average of Customer Name.",
+    "Show total Sales by an unknown column.",
 ]
-
 
 def main():
     for question in TEST_CASES:

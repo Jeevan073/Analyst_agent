@@ -65,6 +65,17 @@ CLARIFICATION:
 If metric or grouping is ambiguous, set needs_clarification=true and provide
 one specific clarification_question. Do not guess.
 
+FILTER CLARIFICATION:
+- Never guess a filter column just because the user provides a value.
+- Use a filter only when the column is explicitly named or the value
+  clearly and unambiguously identifies a dataset column.
+- If a value could reasonably belong to multiple columns, ask which
+  column the user means.
+- For example, "Show total Sales for Atlantis" is ambiguous.
+  Do not automatically assign Atlantis to Customer Name, City, or State.
+  Ask the user which field Atlantis refers to.
+- Do not invent filter columns or silently assume a filter.
+
 EXAMPLE: "Top 5 states by total sales" ->
 {
   "intent": "aggregate", "operation": "sum", "column": "Sales",
