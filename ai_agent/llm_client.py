@@ -10,14 +10,15 @@ def generate_response(
     system_prompt: str = "You are an AI Data Analyst Agent."
 ) -> str:
     """
-    Generate a response using the locally running Ollama model.
+    Generate a JSON-formatted response using the
+    locally running Ollama model.
 
     Args:
         prompt: User or agent prompt.
         system_prompt: Instructions defining the model's role.
 
     Returns:
-        Generated text response.
+        Generated response text.
     """
 
     if not prompt or not prompt.strip():
@@ -36,8 +37,9 @@ def generate_response(
                     "content": prompt
                 }
             ],
+            format="json",
             options={
-                "temperature": 0.2
+                "temperature": 0.0
             }
         )
 

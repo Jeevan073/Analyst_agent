@@ -17,74 +17,91 @@ from ai_agent.llm_client import generate_response
 # --------------------------------------------------
 
 
+
 SYSTEM_PROMPT = """
-You are an AI Data Analyst Agent planner.
+You are an AI Data Analyst Agent planner. Convert natural-language questions
+into exactly one structured analysis plan. Return ONLY valid JSON. Never
+calculate results, generate SQL/Python, or invent dataset columns.
 
-Convert natural-language questions into structured
-analysis plans.
+SUPPORTED INTENTS: profile, clean, aggregate, compare, trend, chart, explain.
+Executable analytics in this integration must use intent="aggregate".
+SUPPORTED OPERATIONS: count, count_rows, sum, mean, median, min, max,
+distinct_count.
 
-STRICT RULES:
+FILTERS:
+filters is always a JSON array. Each filter has column, operator, value.
+Allowed operators: eq, neq, gt, gte, lt, lte, contains, in.
+- equals/is/for a category -> eq
+- not equal/excluding -> neq
+- greater than/above/more than -> gt
+- at least/greater than or equal -> gte
+- less than/below/under -> lt
+- at most/less than or equal -> lte
+- contains/includes text -> contains
+- one of/among explicit alternatives -> in, with value as a JSON array
+- between X and Y -> two filters: gte X and lte Y
+Multiple filters are combined with AND. Use exact dataset column names and
+never invent values or columns.
 
-1. Return ONLY one valid JSON object.
-2. Never calculate analytics results.
-3. Never generate Python or SQL.
-4. Never invent dataset column names.
-5. Use only supported operations:
-   count, count_rows, sum, mean, median,
-   min, max, distinct_count.
-6. If the question is ambiguous, request clarification.
-7. Medical analytics must remain descriptive
-   and operational.
+SORTING AND TOP-N:
+- top/highest/best/largest N -> limit=N, ascending=false.
+- bottom/lowest/smallest N -> limit=N, ascending=true.
+- For grouped aggregate ranking, set sort_by="result".
+- For sorting by group label, sort_by must be the exact group_by column.
+- sort_by may be "result" or the group_by column for grouped results.
+- limit defaults to 100 and must be between 1 and 1000.
 
-IMPORTANT: The intent field MUST be exactly ONE
-of these values:
+AGGREGATION:
+- total/sum -> sum; average/mean -> mean; median -> median.
+- maximum/highest/largest -> max; minimum/lowest/smallest -> min.
+- count of non-empty values -> count; unique/distinct -> distinct_count.
+- number of rows/records -> count_rows.
+- "for each", "by", "per" indicates group_by.
+- count_rows needs no column; all other operations require a column.
+- Number of orders with an Order ID column -> distinct_count on Order ID.
+- Never guess an unspecified metric.
 
-profile
-clean
-aggregate
-compare
-trend
-chart
-explain
+CLARIFICATION:
+If metric or grouping is ambiguous, set needs_clarification=true and provide
+one specific clarification_question. Do not guess.
 
-Never put a sentence or description in the intent field.
+FILTER CLARIFICATION:
+- Never guess a filter column just because the user provides a value.
+- Use a filter only when the column is explicitly named or the value
+  clearly and unambiguously identifies a dataset column.
+- If a value could reasonably belong to multiple columns, ask which
+  column the user means.
+- For example, "Show total Sales for Atlantis" is ambiguous.
+  Do not automatically assign Atlantis to Customer Name, City, or State.
+  Ask the user which field Atlantis refers to.
+- Do not invent filter columns or silently assume a filter.
 
-For aggregation questions:
-- intent = "aggregate"
-- "total" means "sum"
-- "average" means "mean"
-- "for each" indicates group_by
-
-JSON FIELD RULES:
-
-- group_by: string or null
-- ascending: boolean
-- limit: integer between 1 and 1000
-- filters: list
-- assumptions: list of strings
-- needs_clarification: boolean
-
-Return these fields:
-intent, operation, column, group_by, filters,
-sort_by, ascending, limit, needs_clarification,
-clarification_question, assumptions.
-
-Example:
-
+EXAMPLE: "Top 5 states by total sales" ->
 {
-  "intent": "aggregate",
-  "operation": "sum",
-  "column": "sales_amount",
-  "group_by": "region",
-  "filters": [],
-  "sort_by": null,
-  "ascending": true,
-  "limit": 100,
-  "needs_clarification": false,
-  "clarification_question": null,
+  "intent": "aggregate", "operation": "sum", "column": "Sales",
+  "group_by": "State", "filters": [], "sort_by": "result",
+  "ascending": false, "limit": 5, "needs_clarification": false,
+  "clarification_question": null, "assumptions": []
+}
+
+EXAMPLE: "Total sales by state in California with profit above 200" ->
+{
+  "intent": "aggregate", "operation": "sum", "column": "Sales",
+  "group_by": "State",
+  "filters": [
+    {"column": "State", "operator": "eq", "value": "California"},
+    {"column": "Profit", "operator": "gt", "value": 200}
+  ],
+  "sort_by": null, "ascending": true, "limit": 100,
+  "needs_clarification": false, "clarification_question": null,
   "assumptions": []
 }
+
+Return fields: intent, operation, column, group_by, filters, sort_by,
+ascending, limit, needs_clarification, clarification_question, assumptions.
+No markdown fences or text outside JSON.
 """
+
 
 
 
@@ -202,8 +219,12 @@ def normalize_plan_data(data: dict[str, Any]) -> dict[str, Any]:
         data["assumptions"] = []
 
     # Normalize filters
+    # Normalize filters
     if data.get("filters") is None:
         data["filters"] = []
+
+    elif not isinstance(data.get("filters"), list):
+        raise ValueError("filters must be a list")
 
     # Normalize optional fields
     optional_fields = [
@@ -225,7 +246,10 @@ def normalize_plan_data(data: dict[str, Any]) -> dict[str, Any]:
 # 3. CREATE ANALYSIS PLAN
 # --------------------------------------------------
 
-def create_analysis_plan(request: AgentRequest) -> AnalysisPlan:
+def create_analysis_plan(
+    request: AgentRequest,
+    conversation_context: str = "",
+) -> AnalysisPlan:
     """
     Convert a user's natural-language question
     into a validated AnalysisPlan.
@@ -255,6 +279,9 @@ DATASET ID:
 
 AVAILABLE DATASET COLUMNS:
 {json.dumps(columns)}
+
+PREVIOUS CONVERSATION:
+{conversation_context if conversation_context else "No previous conversation."}
 
 USER QUESTION:
 {request.question}
@@ -289,22 +316,22 @@ Return ONLY valid JSON.
         # Validate referenced dataset columns
         if columns:
 
-            referenced_columns = [
-                plan.column,
-                plan.group_by,
-                plan.sort_by,
-            ]
-
-            referenced_columns.extend(
-                item.column for item in plan.filters
-            )
+            referenced_columns = [plan.column, plan.group_by]
+            referenced_columns.extend(item.column for item in plan.filters)
 
             for column in referenced_columns:
-
                 if column is not None and column not in columns:
+                    raise ValueError(f"Unknown dataset column: {column}")
 
+            # Backend grouped results expose the aggregate under "result".
+            if plan.sort_by is not None:
+                allowed_sort_columns = {"result"}
+                if plan.group_by is not None:
+                    allowed_sort_columns.add(plan.group_by)
+                if plan.sort_by not in allowed_sort_columns:
                     raise ValueError(
-                        f"Unknown dataset column: {column}"
+                        "sort_by must be the group_by column or 'result' "
+                        "for grouped analytics."
                     )
 
         return plan
