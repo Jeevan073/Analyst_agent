@@ -11,6 +11,42 @@ from ai_agent.analytics_client import (
     fetch_dataset_profile,
 )
 
+from ai_agent.conversation_memory import (
+    ConversationMemory,
+    ConversationTurn,
+)
+
+
+# --------------------------------------------------
+# 0. CONVERSATION MEMORY
+# --------------------------------------------------
+
+# Shared conversation memory for the running agent
+conversation_memory = ConversationMemory()
+
+
+def _save_conversation_turn(
+    request: AgentRequest,
+    plan,
+    answer: str,
+    status: str,
+) -> None:
+    """Save an interaction when a session ID is available."""
+
+    if not request.session_id:
+        return
+
+    conversation_memory.add_turn(
+        session_id=request.session_id,
+        dataset_id=request.dataset_id,
+        turn=ConversationTurn(
+            question=request.question,
+            plan=plan,
+            answer=answer,
+            status=status,
+        ),
+    )
+
 
 # --------------------------------------------------
 # 1. ANSWER GENERATION
@@ -174,10 +210,26 @@ def process_request(request: AgentRequest) -> AgentResponse:
             warnings=[],
         )
 
-    # STEP 2: Generate analysis plan
+    # STEP 2: Retrieve previous conversation context
+
+    conversation_context = ""
+
+    if request.session_id:
+        conversation_context = conversation_memory.get_context(
+            session_id=request.session_id,
+            dataset_id=request.dataset_id,
+        )
+
+    # STEP 3: Generate analysis plan
 
     try:
-        plan = create_analysis_plan(request)
+        if conversation_context:
+            plan = create_analysis_plan(
+                request,
+                conversation_context=conversation_context,
+            )
+        else:
+            plan = create_analysis_plan(request)
 
     except Exception as error:
         return AgentResponse(
@@ -188,9 +240,21 @@ def process_request(request: AgentRequest) -> AgentResponse:
             warnings=[],
         )
 
-    # STEP 3: Handle clarification
+    # STEP 4: Handle clarification
 
     if plan.needs_clarification:
+
+        clarification_answer = (
+            plan.clarification_question or ""
+        )
+
+        _save_conversation_turn(
+            request=request,
+            plan=plan,
+            answer=clarification_answer,
+            status="needs_clarification",
+        )
+
         return AgentResponse(
             status="needs_clarification",
             answer=plan.clarification_question,
@@ -202,7 +266,7 @@ def process_request(request: AgentRequest) -> AgentResponse:
             ],
         )
 
-    # STEP 4: Check supported intent
+    # STEP 5: Check supported intent
 
     if plan.intent != Intent.AGGREGATE:
         return AgentResponse(
@@ -220,7 +284,7 @@ def process_request(request: AgentRequest) -> AgentResponse:
             ],
         )
 
-    # STEP 5: Execute backend analytics
+    # STEP 6: Execute backend analytics
 
     try:
         results = execute_analytics_request(
@@ -228,17 +292,27 @@ def process_request(request: AgentRequest) -> AgentResponse:
             plan=plan,
         )
 
-        # STEP 6: Handle empty results
+        # STEP 7: Handle empty results
 
         filtered_rows = results.get("filtered_rows")
 
         if filtered_rows == 0:
+
+            answer = (
+                "No records matched the requested filters. "
+                "Try changing or removing the filters."
+            )
+
+            _save_conversation_turn(
+                request=request,
+                plan=plan,
+                answer=answer,
+                status="success",
+            )
+
             return AgentResponse(
                 status="success",
-                answer=(
-                    "No records matched the requested filters. "
-                    "Try changing or removing the filters."
-                ),
+                answer=answer,
                 plan=plan,
                 results=results,
                 warnings=[
@@ -246,9 +320,18 @@ def process_request(request: AgentRequest) -> AgentResponse:
                 ],
             )
 
-        # STEP 7: Generate natural-language answer
+        # STEP 8: Generate natural-language answer
 
         answer = generate_answer(plan, results)
+
+        # STEP 9: Save successful interaction
+
+        _save_conversation_turn(
+            request=request,
+            plan=plan,
+            answer=answer,
+            status="success",
+        )
 
         return AgentResponse(
             status="success",

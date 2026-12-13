@@ -246,7 +246,10 @@ def normalize_plan_data(data: dict[str, Any]) -> dict[str, Any]:
 # 3. CREATE ANALYSIS PLAN
 # --------------------------------------------------
 
-def create_analysis_plan(request: AgentRequest) -> AnalysisPlan:
+def create_analysis_plan(
+    request: AgentRequest,
+    conversation_context: str = "",
+) -> AnalysisPlan:
     """
     Convert a user's natural-language question
     into a validated AnalysisPlan.
@@ -276,6 +279,9 @@ DATASET ID:
 
 AVAILABLE DATASET COLUMNS:
 {json.dumps(columns)}
+
+PREVIOUS CONVERSATION:
+{conversation_context if conversation_context else "No previous conversation."}
 
 USER QUESTION:
 {request.question}

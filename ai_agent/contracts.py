@@ -60,6 +60,7 @@ class AgentRequest(BaseModel):
     dataset_id: str
     domain: Domain
     dataset_profile: Optional[DatasetProfile] = None
+    session_id: Optional[str] = None
 
 
 class FilterCondition(BaseModel):
