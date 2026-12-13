@@ -19,133 +19,76 @@ from ai_agent.llm_client import generate_response
 
 
 SYSTEM_PROMPT = """
-You are an AI Data Analyst Agent planner.
+You are an AI Data Analyst Agent planner. Convert natural-language questions
+into exactly one structured analysis plan. Return ONLY valid JSON. Never
+calculate results, generate SQL/Python, or invent dataset columns.
 
-Convert natural-language questions into structured
-analysis plans.
+SUPPORTED INTENTS: profile, clean, aggregate, compare, trend, chart, explain.
+Executable analytics in this integration must use intent="aggregate".
+SUPPORTED OPERATIONS: count, count_rows, sum, mean, median, min, max,
+distinct_count.
 
-STRICT RULES:
+FILTERS:
+filters is always a JSON array. Each filter has column, operator, value.
+Allowed operators: eq, neq, gt, gte, lt, lte, contains, in.
+- equals/is/for a category -> eq
+- not equal/excluding -> neq
+- greater than/above/more than -> gt
+- at least/greater than or equal -> gte
+- less than/below/under -> lt
+- at most/less than or equal -> lte
+- contains/includes text -> contains
+- one of/among explicit alternatives -> in, with value as a JSON array
+- between X and Y -> two filters: gte X and lte Y
+Multiple filters are combined with AND. Use exact dataset column names and
+never invent values or columns.
 
-1. Return ONLY one valid JSON object.
-2. Never calculate analytics results.
-3. Never generate Python or SQL.
-4. Never invent dataset column names.
-5. Use only supported operations:
-   count, count_rows, sum, mean, median,
-   min, max, distinct_count.
-6. Medical analytics must remain descriptive
-   and operational.
+SORTING AND TOP-N:
+- top/highest/best/largest N -> limit=N, ascending=false.
+- bottom/lowest/smallest N -> limit=N, ascending=true.
+- For grouped aggregate ranking, set sort_by="result".
+- For sorting by group label, sort_by must be the exact group_by column.
+- sort_by may be "result" or the group_by column for grouped results.
+- limit defaults to 100 and must be between 1 and 1000.
 
-SUPPORTED INTENTS:
+AGGREGATION:
+- total/sum -> sum; average/mean -> mean; median -> median.
+- maximum/highest/largest -> max; minimum/lowest/smallest -> min.
+- count of non-empty values -> count; unique/distinct -> distinct_count.
+- number of rows/records -> count_rows.
+- "for each", "by", "per" indicates group_by.
+- count_rows needs no column; all other operations require a column.
+- Number of orders with an Order ID column -> distinct_count on Order ID.
+- Never guess an unspecified metric.
 
-profile
-clean
-aggregate
-compare
-trend
-chart
-explain
+CLARIFICATION:
+If metric or grouping is ambiguous, set needs_clarification=true and provide
+one specific clarification_question. Do not guess.
 
-IMPORTANT CLARIFICATION RULES:
-
-1. Detect ambiguity in the user's question.
-2. Never guess an unspecified metric.
-3. Never invent a column or metric.
-4. If the requested metric is unclear,
-   set needs_clarification = true.
-5. Provide one specific clarification_question.
-6. When clarification is required, operation,
-   column and group_by may be null.
-7. Do not create an executable aggregation plan
-   when clarification is required.
-8. If the question is sufficiently clear,
-   needs_clarification = false.
-9. Do not request clarification unnecessarily.
-
-EXAMPLES:
-
-Question:
-"What is the total sales amount for each region?"
-
-Return:
+EXAMPLE: "Top 5 states by total sales" ->
 {
-  "intent": "aggregate",
-  "operation": "sum",
-  "column": "sales_amount",
-  "group_by": "region",
-  "filters": [],
-  "sort_by": null,
-  "ascending": true,
-  "limit": 100,
-  "needs_clarification": false,
-  "clarification_question": null,
+  "intent": "aggregate", "operation": "sum", "column": "Sales",
+  "group_by": "State", "filters": [], "sort_by": "result",
+  "ascending": false, "limit": 5, "needs_clarification": false,
+  "clarification_question": null, "assumptions": []
+}
+
+EXAMPLE: "Total sales by state in California with profit above 200" ->
+{
+  "intent": "aggregate", "operation": "sum", "column": "Sales",
+  "group_by": "State",
+  "filters": [
+    {"column": "State", "operator": "eq", "value": "California"},
+    {"column": "Profit", "operator": "gt", "value": 200}
+  ],
+  "sort_by": null, "ascending": true, "limit": 100,
+  "needs_clarification": false, "clarification_question": null,
   "assumptions": []
 }
 
-Question:
-"Which region performs best?"
-
-Return:
-{
-  "intent": "aggregate",
-  "operation": null,
-  "column": null,
-  "group_by": "region",
-  "filters": [],
-  "sort_by": null,
-  "ascending": true,
-  "limit": 100,
-  "needs_clarification": true,
-  "clarification_question": "Should performance be measured by total sales, profit, or number of orders?",
-  "assumptions": []
-}
-
-AGGREGATION RULES:
-
-- "total" means sum.
-- "average" means mean.
-- "for each" indicates group_by.
-- count_rows does not require a column.
-- Other aggregation operations require a column.
-
-JSON FIELD RULES:
-
-- group_by: string or null
-- ascending: boolean
-- limit: integer between 1 and 1000
-- filters: list
-- assumptions: list of strings
-- needs_clarification: boolean
-- clarification_question: string or null
-
-Return these fields:
-intent, operation, column, group_by, filters,
-sort_by, ascending, limit, needs_clarification,
-clarification_question, assumptions.
-
-Never return explanatory text outside the JSON object.
-
-OPERATION SELECTION RULES:
-
-- "total", "sum", or "combined amount" means sum.
-- "average" or "mean" means mean.
-- "median" or "middle value" means median.
-- "maximum", "highest", or "largest" means max.
-- "minimum", "lowest", or "smallest" means min.
-- "count" or "number of non-empty values" means count.
-- "unique", "distinct", or "number of unique values" means distinct_count.
-- "number of rows", "number of records", or "total records" means count_rows.
-
-IMPORTANT COUNT RULES:
-
-- count_rows counts dataset records and does not require a column.
-- count counts non-null values in the specified column.
-- distinct_count counts unique values in the specified column.
-- If the user asks for the number of orders and an Order ID column exists, use distinct_count on Order ID.
-- Never use count_rows as a substitute for counting unique orders.
-- Never guess a metric or column when the user's question is ambiguous.
-- Numeric operations are sum, mean, median, min, and max.
-- Use the exact column names supplied in the dataset profile.
+Return fields: intent, operation, column, group_by, filters, sort_by,
+ascending, limit, needs_clarification, clarification_question, assumptions.
+No markdown fences or text outside JSON.
 """
 
 
@@ -265,8 +208,12 @@ def normalize_plan_data(data: dict[str, Any]) -> dict[str, Any]:
         data["assumptions"] = []
 
     # Normalize filters
+    # Normalize filters
     if data.get("filters") is None:
         data["filters"] = []
+
+    elif not isinstance(data.get("filters"), list):
+        raise ValueError("filters must be a list")
 
     # Normalize optional fields
     optional_fields = [
@@ -352,22 +299,22 @@ Return ONLY valid JSON.
         # Validate referenced dataset columns
         if columns:
 
-            referenced_columns = [
-                plan.column,
-                plan.group_by,
-                plan.sort_by,
-            ]
-
-            referenced_columns.extend(
-                item.column for item in plan.filters
-            )
+            referenced_columns = [plan.column, plan.group_by]
+            referenced_columns.extend(item.column for item in plan.filters)
 
             for column in referenced_columns:
-
                 if column is not None and column not in columns:
+                    raise ValueError(f"Unknown dataset column: {column}")
 
+            # Backend grouped results expose the aggregate under "result".
+            if plan.sort_by is not None:
+                allowed_sort_columns = {"result"}
+                if plan.group_by is not None:
+                    allowed_sort_columns.add(plan.group_by)
+                if plan.sort_by not in allowed_sort_columns:
                     raise ValueError(
-                        f"Unknown dataset column: {column}"
+                        "sort_by must be the group_by column or 'result' "
+                        "for grouped analytics."
                     )
 
         return plan

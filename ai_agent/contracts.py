@@ -1,13 +1,8 @@
-
 from enum import Enum
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-
-# --------------------------------------------------
-# 1. Supported business domains
-# --------------------------------------------------
 
 class Domain(str, Enum):
     SALES = "sales"
@@ -15,10 +10,6 @@ class Domain(str, Enum):
     ENTERPRISE = "enterprise"
     MEDICAL = "medical"
 
-
-# --------------------------------------------------
-# 2. Supported user intents
-# --------------------------------------------------
 
 class Intent(str, Enum):
     PROFILE = "profile"
@@ -29,10 +20,6 @@ class Intent(str, Enum):
     CHART = "chart"
     EXPLAIN = "explain"
 
-
-# --------------------------------------------------
-# 3. Analytics operations supported by backend
-# --------------------------------------------------
 
 class AnalyticsOperation(str, Enum):
     COUNT = "count"
@@ -45,10 +32,6 @@ class AnalyticsOperation(str, Enum):
     DISTINCT_COUNT = "distinct_count"
 
 
-# --------------------------------------------------
-# 4. Supported filter operators
-# --------------------------------------------------
-
 class FilterOperator(str, Enum):
     EQ = "eq"
     NEQ = "neq"
@@ -59,10 +42,6 @@ class FilterOperator(str, Enum):
     CONTAINS = "contains"
     IN = "in"
 
-
-# --------------------------------------------------
-# 5. Dataset column information
-# --------------------------------------------------
 
 class DatasetColumn(BaseModel):
     name: str
@@ -76,10 +55,6 @@ class DatasetProfile(BaseModel):
     row_count: Optional[int] = None
 
 
-# --------------------------------------------------
-# 6. Agent request
-# --------------------------------------------------
-
 class AgentRequest(BaseModel):
     question: str
     dataset_id: str
@@ -87,115 +62,59 @@ class AgentRequest(BaseModel):
     dataset_profile: Optional[DatasetProfile] = None
 
 
-# --------------------------------------------------
-# 7. Analytics filter
-# --------------------------------------------------
-
 class FilterCondition(BaseModel):
     column: str
     operator: FilterOperator
     value: Any
 
+    @model_validator(mode="after")
+    def validate_filter(self):
+        if not self.column.strip():
+            raise ValueError("Filter column cannot be empty.")
+        if self.operator == FilterOperator.IN and not isinstance(self.value, list):
+            raise ValueError("'in' filter requires a list value.")
+        if self.operator == FilterOperator.CONTAINS and isinstance(self.value, (list, dict)):
+            raise ValueError("'contains' filter requires a scalar value.")
+        return self
 
-# --------------------------------------------------
-# 8. Structured analysis plan
-# --------------------------------------------------
-
-
-# --------------------------------------------------
-# 8. Structured analysis plan
-# --------------------------------------------------
 
 class AnalysisPlan(BaseModel):
     intent: Intent
-
     operation: Optional[AnalyticsOperation] = None
     column: Optional[str] = None
     group_by: Optional[str] = None
-
     filters: list[FilterCondition] = Field(default_factory=list)
-
     sort_by: Optional[str] = None
     ascending: bool = True
-
     limit: int = Field(default=100, ge=1, le=1000)
-
     needs_clarification: bool = False
     clarification_question: Optional[str] = None
-
     assumptions: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_plan(self):
-
-        # ------------------------------------------
-        # 1. Validate clarification requests
-        # ------------------------------------------
-
         if self.needs_clarification:
-
-            if (
-                self.clarification_question is None
-                or not self.clarification_question.strip()
-            ):
-                raise ValueError(
-                    "A clarification question is required."
-                )
-
-            # An incomplete aggregation is acceptable
-            # when the agent explicitly requests clarification.
+            if not self.clarification_question or not self.clarification_question.strip():
+                raise ValueError("A clarification question is required.")
             return self
 
-        # ------------------------------------------
-        # 2. Normal aggregation validation
-        # ------------------------------------------
-
         if self.intent == Intent.AGGREGATE:
-
             if self.operation is None:
-                raise ValueError(
-                    "Aggregate intent requires an operation."
-                )
-
-            if (
-                self.operation != AnalyticsOperation.COUNT_ROWS
-                and self.column is None
-            ):
-                raise ValueError(
-                    "This operation requires a column."
-                )
-
-        # ------------------------------------------
-        # 3. Reject unnecessary clarification text
-        # ------------------------------------------
+                raise ValueError("Aggregate intent requires an operation.")
+            if self.operation != AnalyticsOperation.COUNT_ROWS and self.column is None:
+                raise ValueError("This operation requires a column.")
 
         if self.clarification_question is not None:
             raise ValueError(
-                "Clarification question supplied without "
-                "needs_clarification=True."
+                "Clarification question supplied without needs_clarification=True."
             )
-
         return self
 
 
-
-# --------------------------------------------------
-# 9. Agent response
-# --------------------------------------------------
-
 class AgentResponse(BaseModel):
-    status: Literal[
-        "success",
-        "needs_clarification",
-        "error"
-    ]
-
+    status: Literal["success", "needs_clarification", "error"]
     answer: str
-
     plan: Optional[AnalysisPlan] = None
-
     results: Optional[dict[str, Any]] = None
-
     source_ids: list[str] = Field(default_factory=list)
-
     warnings: list[str] = Field(default_factory=list)
