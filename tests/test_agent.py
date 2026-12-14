@@ -1,6 +1,6 @@
 
 from unittest.mock import patch
-
+from ai_agent.agent import conversation_memory
 from ai_agent.agent import process_request
 from ai_agent.contracts import (
     AgentRequest,
@@ -261,3 +261,177 @@ def test_agent_returns_error_when_profile_fetch_fails():
     assert response.plan is None
 
     mock_planner.assert_not_called()
+
+def test_agent_remembers_previous_conversation():
+
+    session_id = "multi_turn_test_001"
+
+    conversation_memory.clear_session(session_id)
+
+    first_request = create_request().model_copy(
+        update={"session_id": session_id}
+    )
+
+    second_request = create_request().model_copy(
+        update={
+            "session_id": session_id,
+            "question": "Now show only the West region.",
+        }
+    )
+
+    first_plan = create_valid_plan()
+
+    second_plan = create_valid_plan().model_copy(
+        update={"group_by": "region"}
+    )
+
+    backend_result = {
+        "filtered_rows": 100,
+        "result": 250000,
+    }
+
+    try:
+        with patch(
+            "ai_agent.agent.create_analysis_plan",
+            side_effect=[first_plan, second_plan],
+        ) as mock_planner, patch(
+            "ai_agent.agent.execute_analytics_request",
+            return_value=backend_result,
+        ):
+
+            first_response = process_request(first_request)
+
+            assert first_response.status == "success"
+
+            second_response = process_request(second_request)
+
+            assert second_response.status == "success"
+
+        # First interaction should not contain previous context.
+        assert mock_planner.call_args_list[0].kwargs == {}
+
+        # Second interaction should receive previous context.
+        second_call = mock_planner.call_args_list[1]
+
+        context = second_call.kwargs["conversation_context"]
+
+        assert "What is the total sales amount?" in context
+        assert "The total sales_amount is 250,000." in context
+
+        # Both interactions should be saved.
+        session = conversation_memory.get_session(
+            session_id,
+            "sales_001",
+        )
+
+        assert len(session.turns) == 2
+
+    finally:
+        conversation_memory.clear_session(session_id)
+
+def test_agent_keeps_separate_sessions_isolated():
+
+    session_a = "isolation_test_A"
+    session_b = "isolation_test_B"
+
+    conversation_memory.clear_session(session_a)
+    conversation_memory.clear_session(session_b)
+
+    request_a = create_request().model_copy(
+        update={"session_id": session_a}
+    )
+
+    request_b = create_request().model_copy(
+        update={
+            "session_id": session_b,
+            "question": "Show average sales.",
+        }
+    )
+
+    plan = create_valid_plan()
+
+    try:
+        with patch(
+            "ai_agent.agent.create_analysis_plan",
+            return_value=plan,
+        ), patch(
+            "ai_agent.agent.execute_analytics_request",
+            return_value={
+                "filtered_rows": 100,
+                "result": 250000,
+            },
+        ):
+
+            process_request(request_a)
+            process_request(request_b)
+
+        context_a = conversation_memory.get_context(
+            session_a,
+            "sales_001",
+        )
+
+        context_b = conversation_memory.get_context(
+            session_b,
+            "sales_001",
+        )
+
+        assert "What is the total sales amount?" in context_a
+        assert "Show average sales." not in context_a
+
+        assert "Show average sales." in context_b
+        assert "What is the total sales amount?" not in context_b
+
+    finally:
+        conversation_memory.clear_session(session_a)
+        conversation_memory.clear_session(session_b)
+
+def test_agent_does_not_reuse_context_after_dataset_changes():
+
+    session_id = "dataset_isolation_test"
+
+    conversation_memory.clear_session(session_id)
+
+    request_a = create_request().model_copy(
+        update={"session_id": session_id}
+    )
+
+    request_b = create_request().model_copy(
+        update={
+            "session_id": session_id,
+            "dataset_id": "customers_001",
+            "question": "Show customer count.",
+        }
+    )
+
+    plan = create_valid_plan()
+
+    try:
+        with patch(
+            "ai_agent.agent.create_analysis_plan",
+            return_value=plan,
+        ) as mock_planner, patch(
+            "ai_agent.agent.execute_analytics_request",
+            return_value={
+                "filtered_rows": 100,
+                "result": 250000,
+            },
+        ):
+
+            process_request(request_a)
+            process_request(request_b)
+
+        # The new dataset must start with empty context.
+        second_call = mock_planner.call_args_list[1]
+
+        assert second_call.kwargs == {}
+
+        session = conversation_memory.get_session(
+            session_id,
+            "customers_001",
+        )
+
+        assert len(session.turns) == 1
+        assert session.turns[0].question == "Show customer count."
+
+    finally:
+        conversation_memory.clear_session(session_id)

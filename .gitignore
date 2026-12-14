@@ -20,3 +20,4 @@ __pycache__/
 *.py[cod]
 .env
 /backend/storage/*.db
+rag/storage/chroma_db/

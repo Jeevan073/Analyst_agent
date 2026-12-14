@@ -1,0 +1,4 @@
+$kind: http-request
+url: http://127.0.0.1:8000/api/datasets/ds_e8f0c264b3694158b1214a82c38afaa9/profile
+method: GET
+order: 3000

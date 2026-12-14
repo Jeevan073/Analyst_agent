@@ -300,3 +300,93 @@ def test_planner_accepts_all_supported_operations(operation, column):
 
     assert plan.operation.value == operation
     assert plan.column == column
+def create_top_n_request(question, columns):
+    """Create a request for Top-N planner regression tests."""
+
+    return AgentRequest(
+        question=question,
+        dataset_id="top_n_001",
+        domain=Domain.SALES,
+        dataset_profile=DatasetProfile(
+            dataset_id="top_n_001",
+            columns=[
+                DatasetColumn(name=name, data_type=data_type)
+                for name, data_type in columns
+            ],
+        ),
+    )
+@pytest.mark.parametrize(
+    "question,columns,group_by,metric,limit,ascending",
+    [
+        (
+            "Show me the top 5 products by sales",
+            [
+                ("Product Name", "object"),
+                ("Sales", "float"),
+            ],
+            "Product Name",
+            "Sales",
+            5,
+            False,
+        ),
+        (
+            "Show me the top 10 customers by profit",
+            [
+                ("Customer Name", "object"),
+                ("Profit", "float"),
+            ],
+            "Customer Name",
+            "Profit",
+            10,
+            False,
+        ),
+        (
+            "Show me the bottom 5 states by sales",
+            [
+                ("State", "object"),
+                ("Sales", "float"),
+            ],
+            "State",
+            "Sales",
+            5,
+            True,
+        ),
+    ],
+)
+def test_planner_handles_top_n_requests(
+    question,
+    columns,
+    group_by,
+    metric,
+    limit,
+    ascending,
+):
+    """Preserve grouping, metric, sorting, and limit for Top-N requests."""
+
+    data = {
+        "intent": "aggregate",
+        "operation": "sum",
+        "column": metric,
+        "group_by": group_by,
+        "filters": [],
+        "sort_by": "result",
+        "ascending": ascending,
+        "limit": limit,
+        "needs_clarification": False,
+        "assumptions": [],
+    }
+
+    request = create_top_n_request(question, columns)
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=json.dumps(data),
+    ):
+        plan = create_analysis_plan(request)
+
+    assert plan.operation.value == "sum"
+    assert plan.column == metric
+    assert plan.group_by == group_by
+    assert plan.sort_by == "result"
+    assert plan.ascending is ascending
+    assert plan.limit == limit

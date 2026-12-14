@@ -1,0 +1,23 @@
+$kind: http-request
+url: http://127.0.0.1:8000/api/datasets/ds_e8f0c264b3694158b1214a82c38afaa9/analytics
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"operation\": \"sum\",\r
+
+    \  \"column\": \"Sales\",\r
+
+    \  \"group_by\": \"Region\",\r
+
+    \  \"filters\": [],\r
+
+    \  \"sort_by\": null,\r
+
+    \  \"ascending\": false,\r
+
+    \  \"limit\": 100\r
+
+    }"
+order: 5000

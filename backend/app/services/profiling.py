@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 
+
 def load_dataset(file_path: str, file_format: str):
     path = Path(file_path)
 
@@ -12,7 +13,10 @@ def load_dataset(file_path: str, file_format: str):
 
     try:
         if file_format == "csv":
-            return pd.read_csv(path)
+            try:
+                return pd.read_csv(path, encoding="utf-8-sig")
+            except UnicodeDecodeError:
+                return pd.read_csv(path, encoding="cp1252")
 
         elif file_format == "xlsx":
             return pd.read_excel(path)
@@ -24,18 +28,32 @@ def load_dataset(file_path: str, file_format: str):
             return pd.read_parquet(path)
 
         elif file_format == "tsv":
-            return pd.read_csv(path, sep="\t")
+            try:
+                return pd.read_csv(
+                    path,
+                    sep="\t",
+                    encoding="utf-8-sig"
+                )
+            except UnicodeDecodeError:
+                return pd.read_csv(
+                    path,
+                    sep="\t",
+                    encoding="cp1252"
+                )
 
         else:
-            raise HTTPException(415, "Unsupported dataset format")
+            raise HTTPException(
+                400,
+                f"Unsupported file format: {file_format}"
+            )
 
     except HTTPException:
         raise
 
     except Exception as error:
         raise HTTPException(
-            status_code=400,
-            detail=f"Unable to read dataset: {str(error)}"
+            400,
+            f"Unable to read dataset: {str(error)}"
         )
 
 

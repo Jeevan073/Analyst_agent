@@ -2,7 +2,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-
+from app.api.agent import router as agent_router
 # API routers
 from app.api.upload import router as upload_router
 from app.api.profile import router as profile_router
@@ -42,6 +42,7 @@ app.include_router(cleaning_router)
 app.include_router(analytics_router)
 app.include_router(exports_router)
 app.include_router(sessions_router)
+app.include_router(agent_router)
 
 # Homepage API
 @app.get("/")

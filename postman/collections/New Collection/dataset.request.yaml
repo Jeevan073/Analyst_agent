@@ -1,0 +1,13 @@
+$kind: http-request
+url: http://127.0.0.1:8000/api/datasets/upload
+method: POST
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src:
+        - postman-cloud:///1f1f4b2d-fb43-4000-9b4e-5ce7f9073d4e
+      description: ""
+      disabled: false
+order: 2000
