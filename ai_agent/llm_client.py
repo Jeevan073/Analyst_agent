@@ -1,4 +1,6 @@
 
+from urllib import response
+
 import ollama
 
 
@@ -26,25 +28,30 @@ def generate_response(
 
     try:
         response = ollama.chat(
-            model=MODEL_NAME,
-            messages=[
-                {
-                    "role": "system",
-                    "content": system_prompt
-                },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
-            format="json",
-            options={
-                "temperature": 0.0
-            }
-        )
+    model=MODEL_NAME,
+    messages=[
+        {
+            "role": "system",
+            "content": system_prompt
+        },
+        {
+            "role": "user",
+            "content": prompt
+        }
+    ],
+    format="json",
+    think=False,
+    options={
+        "temperature": 0.0
+    }
+)
+
+        print("\n========== OLLAMA DEBUG ==========")
+        print("MODEL:", MODEL_NAME)
+        print("RAW RESPONSE:", repr(response))
+        print("=================================\n")
 
         return response["message"]["content"].strip()
-
     except ollama.ResponseError as error:
         raise RuntimeError(
             f"Ollama model error: {error}"

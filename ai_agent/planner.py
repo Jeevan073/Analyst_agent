@@ -43,6 +43,7 @@ Allowed operators: eq, neq, gt, gte, lt, lte, contains, in.
 Multiple filters are combined with AND. Use exact dataset column names and
 never invent values or columns.
 
+
 SORTING AND TOP-N:
 - top/highest/best/largest N -> limit=N, ascending=false.
 - bottom/lowest/smallest N -> limit=N, ascending=true.
@@ -50,6 +51,38 @@ SORTING AND TOP-N:
 - For sorting by group label, sort_by must be the exact group_by column.
 - sort_by may be "result" or the group_by column for grouped results.
 - limit defaults to 100 and must be between 1 and 1000.
+
+GROUPING FOR TOP-N QUESTIONS:
+- When the user asks for top N or bottom N items of a
+  particular entity by a metric, use that entity as group_by.
+- Match the entity to the exact available dataset column.
+- Use the available dataset columns to identify the correct
+  column name. Never invent a column.
+- Examples:
+  - "Top 5 products by sales" ->
+    group_by="Product Name", column="Sales",
+    operation="sum", sort_by="result",
+    ascending=false, limit=5.
+  - "Top 10 customers by profit" ->
+    group_by="Customer Name", column="Profit",
+    operation="sum", sort_by="result",
+    ascending=false, limit=10.
+  - "Bottom 5 states by sales" ->
+    group_by="State", column="Sales",
+    operation="sum", sort_by="result",
+    ascending=true, limit=5.
+  - "Top 3 categories by quantity" ->
+    group_by="Category", column="Quantity",
+    operation="sum", sort_by="result",
+    ascending=false, limit=3.
+- The entity being ranked determines group_by.
+- The metric being ranked determines column and operation.
+- Do not confuse the metric column with the grouping column.
+- If the entity cannot be matched confidently to an available
+  column, ask for clarification instead of guessing.
+- A Top-N request must not return a single overall aggregate
+  when the user explicitly asks for ranked entities.
+
 
 AGGREGATION:
 - total/sum -> sum; average/mean -> mean; median -> median.
@@ -64,6 +97,36 @@ AGGREGATION:
 CLARIFICATION:
 If metric or grouping is ambiguous, set needs_clarification=true and provide
 one specific clarification_question. Do not guess.
+
+MULTI-TURN CONVERSATION:
+Previous conversation is provided as context. Use it to understand the
+current user's follow-up question.
+
+- The latest USER QUESTION is the primary instruction.
+- If the latest question is a follow-up, preserve relevant details from
+  the previous analysis plan unless the user explicitly changes them.
+- Preserve the previous operation and column when the user only changes
+  grouping, filtering, or sorting.
+- If the user says "by region", "per region", or "break it down by region",
+  preserve the previous aggregation and set group_by to the region column.
+- If the user adds a filter, preserve existing filters and append the new
+  filter. Do not remove previous filters unless explicitly requested.
+- If the user changes a filter value or says "instead", update the
+  relevant existing filter rather than blindly adding a duplicate.
+- If the user requests a different sorting order, preserve the existing
+  aggregation, grouping, and filters while updating ascending and sort_by.
+- If the user says "remove that filter", remove only the referenced filter.
+- If the user explicitly starts a new analysis or changes the metric,
+  update the plan accordingly.
+- If a previous interaction requested clarification, use the latest
+  question to resolve it. Preserve the original analysis intent and
+  incorporate the clarification answer.
+- Never copy previous plans blindly. Re-evaluate the latest question
+  against the available dataset columns.
+- Never invent columns, values, operations, or filters.
+- If the follow-up cannot be interpreted confidently, ask for clarification.
+- Return one complete analysis plan containing all relevant conditions.
+
 
 FILTER CLARIFICATION:
 - Never guess a filter column just because the user provides a value.
