@@ -181,6 +181,84 @@ def generate_answer(plan, results: dict) -> str:
         f"Analytics completed. Result: {formatted_value}.",
     )
 
+def generate_profile_answer(profile) -> str:
+    """Generate a readable dataset overview from profile metadata."""
+
+    data = profile.profile_data or {}
+
+    total_rows = data.get("total_rows", profile.row_count)
+    total_columns = data.get(
+        "total_columns",
+        len(profile.columns),
+    )
+    duplicate_rows = data.get("duplicate_rows")
+    memory_usage = data.get("memory_usage_bytes")
+    columns = data.get("columns", [])
+
+    answer = "Dataset Overview\n"
+    answer += "================\n"
+
+    if total_rows is not None:
+        answer += f"Total rows: {_format_value(total_rows)}\n"
+
+    answer += f"Total columns: {_format_value(total_columns)}\n"
+
+    if duplicate_rows is not None:
+        answer += (
+            f"Duplicate rows: {_format_value(duplicate_rows)}\n"
+        )
+
+    if memory_usage is not None:
+        answer += (
+            f"Memory usage: {_format_value(memory_usage)} bytes\n"
+        )
+
+    answer += "\nColumn Details\n"
+
+    for column in columns:
+        if not isinstance(column, dict):
+            continue
+
+        name = column.get("column_name", "Unknown")
+        dtype = column.get("data_type", "Unknown")
+        missing = column.get("missing_values")
+        unique = column.get("unique_values")
+
+        answer += f"\n- {name}\n"
+        answer += f"  Data type: {dtype}\n"
+
+        if missing is not None:
+            answer += (
+                f"  Missing values: {_format_value(missing)}\n"
+            )
+
+        if column.get("missing_percentage") is not None:
+            answer += (
+                f"  Missing percentage: "
+                f"{column['missing_percentage']}%\n"
+            )
+
+        if unique is not None:
+            answer += (
+                f"  Unique values: {_format_value(unique)}\n"
+            )
+
+        samples = column.get("sample_values")
+
+        if isinstance(samples, list) and samples:
+            answer += f"  Sample values: {', '.join(map(str, samples))}\n"
+
+    if not columns:
+        answer += "\nDetailed column statistics are unavailable.\n"
+
+        for column in profile.columns:
+            answer += (
+                f"- {column.name}: "
+                f"{column.data_type or 'Unknown'}\n"
+            )
+
+    return answer.strip()
+
 
 # --------------------------------------------------
 # 2. MAIN AGENT ORCHESTRATOR
@@ -266,7 +344,45 @@ def process_request(request: AgentRequest) -> AgentResponse:
             ],
         )
 
-    # STEP 5: Check supported intent
+    
+    # STEP 5: Handle PROFILE intent
+
+    if plan.intent == Intent.PROFILE:
+
+        profile = request.dataset_profile
+
+        answer = generate_profile_answer(profile)
+
+        profile_results = (
+            profile.profile_data
+            if profile.profile_data
+            else {
+                "dataset_id": profile.dataset_id,
+                "total_rows": profile.row_count,
+                "total_columns": len(profile.columns),
+                "columns": [
+                    column.model_dump()
+                    for column in profile.columns
+                ],
+            }
+        )
+
+        _save_conversation_turn(
+            request=request,
+            plan=plan,
+            answer=answer,
+            status="success",
+        )
+
+        return AgentResponse(
+            status="success",
+            answer=answer,
+            plan=plan,
+            results=profile_results,
+            warnings=[],
+        )
+
+    # STEP 6: Check other supported intents
 
     if plan.intent != Intent.AGGREGATE:
         return AgentResponse(
@@ -279,8 +395,8 @@ def process_request(request: AgentRequest) -> AgentResponse:
             plan=plan,
             results=None,
             warnings=[
-                "Currently, only aggregate plans can be "
-                "sent to the analytics backend."
+                "Currently, only aggregate and profile plans "
+                "are supported."
             ],
         )
 

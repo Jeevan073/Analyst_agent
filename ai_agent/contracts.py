@@ -53,6 +53,7 @@ class DatasetProfile(BaseModel):
     dataset_id: str
     columns: list[DatasetColumn] = Field(default_factory=list)
     row_count: Optional[int] = None
+    profile_data: dict[str, Any] = Field(default_factory=dict)
 
 
 class AgentRequest(BaseModel):

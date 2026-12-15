@@ -89,10 +89,11 @@ def fetch_dataset_profile(dataset_id: str) -> DatasetProfile:
             )
 
         return DatasetProfile(
-            dataset_id=result.get("dataset_id", dataset_id),
-            columns=columns,
-            row_count=profile_data.get("total_rows"),
-        )
+    dataset_id=result.get("dataset_id", dataset_id),
+    columns=columns,
+    row_count=profile_data.get("total_rows"),
+    profile_data=profile_data,
+)
 
     except httpx.HTTPStatusError as error:
         try:
