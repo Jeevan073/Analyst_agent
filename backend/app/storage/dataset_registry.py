@@ -1,36 +1,41 @@
 
-import sqlite3
-from pathlib import Path
-
-BASE_DIR = Path(__file__).resolve().parents[2]
-DATABASE_PATH = BASE_DIR / "storage" / "datasets.db"
-
-
-def get_connection():
-    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(DATABASE_PATH)
-    connection.row_factory = sqlite3.Row
-    return connection
+from app.storage.database import get_connection
 
 
 def initialize_database():
-    with get_connection() as connection:
-        connection.execute("""
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS datasets (
                 dataset_id TEXT PRIMARY KEY,
                 original_filename TEXT NOT NULL,
                 stored_filename TEXT NOT NULL,
                 file_format TEXT NOT NULL,
-                file_size INTEGER NOT NULL,
+                file_size BIGINT NOT NULL,
                 file_path TEXT NOT NULL,
                 uploaded_at TEXT NOT NULL
             )
         """)
 
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
 
 def register_dataset(metadata):
-    with get_connection() as connection:
-        connection.execute("""
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
             INSERT INTO datasets (
                 dataset_id,
                 original_filename,
@@ -40,7 +45,7 @@ def register_dataset(metadata):
                 file_path,
                 uploaded_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
         """, (
             metadata["dataset_id"],
             metadata["original_filename"],
@@ -51,14 +56,38 @@ def register_dataset(metadata):
             metadata["uploaded_at"]
         ))
 
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
     return metadata
 
 
 def get_dataset(dataset_id):
-    with get_connection() as connection:
-        row = connection.execute(
-            "SELECT * FROM datasets WHERE dataset_id = ?",
-            (dataset_id,)
-        ).fetchone()
+    connection = get_connection()
+    cursor = connection.cursor()
 
-    return dict(row) if row else None
+    try:
+        cursor.execute(
+            "SELECT * FROM datasets WHERE dataset_id = %s",
+            (dataset_id,)
+        )
+
+        row = cursor.fetchone()
+
+        if row is None:
+            return None
+
+        columns = [column[0] for column in cursor.description]
+
+        return dict(zip(columns, row))
+
+    finally:
+        cursor.close()
+        connection.close()

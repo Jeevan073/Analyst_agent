@@ -12,3 +12,5 @@ pytest
 httpx
 reportlab
 matplotlib
+pg8000
+python-dotenv
