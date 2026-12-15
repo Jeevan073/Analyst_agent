@@ -7,7 +7,7 @@ import pytest
 from unittest.mock import patch
 
 from rag.retrieval_pipeline import RetrievalPipeline
-
+from rag.answer_generator import generate_rag_answer
 from rag.document_loader import load_document
 from rag.text_chunker import split_text
 from unittest.mock import patch
@@ -225,3 +225,72 @@ def test_retrieve_rejects_empty_query(tmp_path):
 
     with pytest.raises(ValueError):
         pipeline.retrieve("")
+
+from unittest.mock import patch
+
+
+def test_generate_rag_answer_success():
+    retrieved_chunks = [
+        {
+            "id": "chunk-001",
+            "text": "Profit is the financial gain after accounting for costs.",
+            "metadata": {"source": "business_glossary.md"}
+        }
+    ]
+
+    fake_response = {
+        "answer": "Profit is the financial gain after accounting for costs.",
+        "source_ids": ["chunk-001"]
+    }
+
+    with patch(
+        "rag.answer_generator.generate_response",
+        return_value=str(fake_response).replace("'", '"')
+    ):
+        result = generate_rag_answer(
+            "What is profit?",
+            retrieved_chunks
+        )
+
+    assert "Profit" in result["answer"]
+    assert result["source_ids"] == ["chunk-001"]
+
+
+def test_generate_rag_answer_without_context():
+    result = generate_rag_answer(
+        "What is profit?",
+        []
+    )
+
+    assert result["source_ids"] == []
+    assert "could not find" in result["answer"].lower()
+
+
+def test_generate_rag_answer_rejects_empty_question():
+    with pytest.raises(ValueError):
+        generate_rag_answer("", [])
+
+
+def test_generate_rag_answer_rejects_invalid_source_id():
+    retrieved_chunks = [
+        {
+            "id": "chunk-001",
+            "text": "Profit is financial gain.",
+            "metadata": {"source": "business_glossary.md"}
+        }
+    ]
+
+    fake_response = (
+        '{"answer": "Profit is financial gain.", '
+        '"source_ids": ["unknown-source"]}'
+    )
+
+    with patch(
+        "rag.answer_generator.generate_response",
+        return_value=fake_response
+    ):
+        with pytest.raises(RuntimeError):
+            generate_rag_answer(
+                "What is profit?",
+                retrieved_chunks
+            )

@@ -138,9 +138,43 @@ def test_agent_returns_error_when_planner_fails():
     mock_execute.assert_not_called()
 
 
-def test_agent_does_not_execute_unsupported_intent():
+
+def test_agent_handles_profile_intent():
 
     request = create_request()
+
+    profile_data = {
+        "total_rows": 100,
+        "total_columns": 2,
+        "duplicate_rows": 5,
+        "memory_usage_bytes": 4096,
+        "columns": [
+            {
+                "column_name": "sales_amount",
+                "data_type": "float64",
+                "missing_values": 2,
+                "missing_percentage": 2.0,
+                "unique_values": 80,
+                "sample_values": [100.5, 200.0],
+            },
+            {
+                "column_name": "region",
+                "data_type": "object",
+                "missing_values": 0,
+                "missing_percentage": 0.0,
+                "unique_values": 4,
+                "sample_values": ["West", "East"],
+            },
+        ],
+    }
+
+    request = request.model_copy(
+        update={
+            "dataset_profile": request.dataset_profile.model_copy(
+                update={"profile_data": profile_data}
+            )
+        }
+    )
 
     mock_plan = AnalysisPlan(
         intent=Intent.PROFILE,
@@ -156,10 +190,18 @@ def test_agent_does_not_execute_unsupported_intent():
 
         response = process_request(request)
 
-    assert response.status == "error"
-    assert "not yet supported" in response.answer
+    assert response.status == "success"
+    assert "Dataset Overview" in response.answer
+    assert "Total rows: 100" in response.answer
+    assert "Total columns: 2" in response.answer
+    assert "sales_amount" in response.answer
+    assert "region" in response.answer
+
+    assert response.results is not None
+    assert response.results["duplicate_rows"] == 5
 
     mock_execute.assert_not_called()
+
 
 
 def test_agent_handles_backend_failure():
