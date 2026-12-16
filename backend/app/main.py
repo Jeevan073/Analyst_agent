@@ -14,14 +14,25 @@ from app.api.sessions import router as sessions_router
 
 # Database initialization
 from app.storage.dataset_registry import initialize_database
+from app.api.exports import initialize_exports_table
+from app.api.sessions import initialize_sessions_table
+from app.services.domain_detection import initialize_domain_table
+from app.services.cleaning import initialize_cleaning_table
 
 
 # Application startup and shutdown
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize_database()
-    print("Database initialized successfully!")
+    initialize_exports_table()
+    initialize_sessions_table()
+    initialize_domain_table()
+    initialize_cleaning_table()
+
+    print("All Neon database tables initialized successfully!")
+
     yield
+
     print("AI Data Analyst Agent Backend shutting down...")
 
 
@@ -43,6 +54,7 @@ app.include_router(analytics_router)
 app.include_router(exports_router)
 app.include_router(sessions_router)
 app.include_router(agent_router)
+
 
 # Homepage API
 @app.get("/")

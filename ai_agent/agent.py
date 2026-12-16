@@ -311,17 +311,16 @@ def generate_profile_answer(profile) -> str:
 # 2. MAIN AGENT ORCHESTRATOR
 # --------------------------------------------------
 
+
 def process_request(request: AgentRequest) -> AgentResponse:
     """Coordinate the AI Data Analyst Agent."""
 
     # STEP 1: Obtain dataset schema
-
     try:
         if request.dataset_profile is None:
             dataset_profile = fetch_dataset_profile(
                 request.dataset_id
             )
-
             request = request.model_copy(
                 update={"dataset_profile": dataset_profile}
             )
@@ -336,7 +335,6 @@ def process_request(request: AgentRequest) -> AgentResponse:
         )
 
     # STEP 2: Retrieve previous conversation context
-
     conversation_context = ""
 
     if request.session_id:
@@ -346,7 +344,6 @@ def process_request(request: AgentRequest) -> AgentResponse:
         )
 
     # STEP 3: Generate analysis plan
-
     try:
         if conversation_context:
             plan = create_analysis_plan(
@@ -366,12 +363,8 @@ def process_request(request: AgentRequest) -> AgentResponse:
         )
 
     # STEP 4: Handle clarification
-
     if plan.needs_clarification and plan.intent != Intent.EXPLAIN:
-
-        clarification_answer = (
-            plan.clarification_question or ""
-        )
+        clarification_answer = plan.clarification_question or ""
 
         _save_conversation_turn(
             request=request,
@@ -391,13 +384,9 @@ def process_request(request: AgentRequest) -> AgentResponse:
             ],
         )
 
-    
     # STEP 5: Handle PROFILE intent
-
     if plan.intent == Intent.PROFILE:
-
         profile = request.dataset_profile
-
         answer = generate_profile_answer(profile)
 
         profile_results = (
@@ -429,16 +418,17 @@ def process_request(request: AgentRequest) -> AgentResponse:
             warnings=[],
         )
 
-        # STEP 6: Handle EXPLAIN intent using RAG
-
+    # STEP 6: Handle EXPLAIN-only intent using RAG
     if plan.intent == Intent.EXPLAIN:
-
         rag_domain = get_rag_domain(request.domain)
 
         if rag_domain is None:
+            domain_name = getattr(
+                request.domain, "value", request.domain
+            )
             answer = (
                 f"Knowledge retrieval is not configured for "
-                f"the '{request.domain.value}' domain yet."
+                f"the '{domain_name}' domain yet."
             )
 
             _save_conversation_turn(
@@ -453,11 +443,13 @@ def process_request(request: AgentRequest) -> AgentResponse:
                 answer=answer,
                 plan=plan,
                 results=None,
-                warnings=["No RAG knowledge base is configured for this domain."],
+                source_ids=[],
+                warnings=[
+                    "No RAG knowledge base is configured for this domain."
+                ],
             )
 
         try:
-            # Retrieve relevant domain-specific documents
             pipeline = RetrievalPipeline(domain=rag_domain)
 
             retrieved_chunks = pipeline.retrieve(
@@ -465,7 +457,6 @@ def process_request(request: AgentRequest) -> AgentResponse:
                 n_results=3,
             )
 
-            # Generate an answer grounded in retrieved context
             rag_result = generate_rag_answer(
                 request.question,
                 retrieved_chunks,
@@ -474,7 +465,6 @@ def process_request(request: AgentRequest) -> AgentResponse:
             answer = rag_result["answer"]
             source_ids = rag_result["source_ids"]
 
-            # Save conversation
             _save_conversation_turn(
                 request=request,
                 plan=plan,
@@ -503,8 +493,8 @@ def process_request(request: AgentRequest) -> AgentResponse:
                 source_ids=[],
                 warnings=[],
             )
-    # STEP 6: Check other supported intents
 
+    # STEP 7: Check supported analytics intents
     if plan.intent != Intent.AGGREGATE:
         return AgentResponse(
             status="error",
@@ -521,48 +511,72 @@ def process_request(request: AgentRequest) -> AgentResponse:
             ],
         )
 
-    # STEP 6: Execute backend analytics
-
+    # STEP 8: Execute analytics
     try:
         results = execute_analytics_request(
             dataset_id=request.dataset_id,
             plan=plan,
         )
 
-        # STEP 7: Handle empty results
-
+        # STEP 9: Generate analytics answer
         filtered_rows = results.get("filtered_rows")
+        warnings = []
 
         if filtered_rows == 0:
-
             answer = (
                 "No records matched the requested filters. "
                 "Try changing or removing the filters."
             )
-
-            _save_conversation_turn(
-                request=request,
-                plan=plan,
-                answer=answer,
-                status="success",
+            warnings.append(
+                "The analytics query returned no matching rows."
             )
+        else:
+            answer = generate_answer(plan, results)
 
-            return AgentResponse(
-                status="success",
-                answer=answer,
-                plan=plan,
-                results=results,
-                warnings=[
-                    "The analytics query returned no matching rows."
-                ],
-            )
+        # STEP 10: Execute hybrid RAG when knowledge_question exists
+        source_ids = []
 
-        # STEP 8: Generate natural-language answer
+        if plan.knowledge_question:
+            rag_domain = get_rag_domain(request.domain)
 
-        answer = generate_answer(plan, results)
+            if rag_domain is None:
+                warnings.append(
+                    "No knowledge base is configured for this domain."
+                )
+            else:
+                try:
+                    pipeline = RetrievalPipeline(domain=rag_domain)
 
-        # STEP 9: Save successful interaction
+                    retrieved_chunks = pipeline.retrieve(
+                        plan.knowledge_question,
+                        n_results=3,
+                    )
 
+                    rag_result = generate_rag_answer(
+                        plan.knowledge_question,
+                        retrieved_chunks,
+                    )
+
+                    rag_answer = rag_result.get("answer", "")
+                    source_ids = rag_result.get("source_ids", [])
+
+                    if rag_answer:
+                        answer += (
+                            "\n\nKnowledge-Based Explanation:\n"
+                            + rag_answer
+                        )
+
+                    results["knowledge"] = {
+                        "retrieved_count": len(retrieved_chunks),
+                        "sources": source_ids,
+                    }
+
+                except Exception as rag_error:
+                    warnings.append(
+                        f"Knowledge retrieval failed: {rag_error}"
+                    )
+
+        # STEP 11: Save successful interaction
         _save_conversation_turn(
             request=request,
             plan=plan,
@@ -575,7 +589,8 @@ def process_request(request: AgentRequest) -> AgentResponse:
             answer=answer,
             plan=plan,
             results=results,
-            warnings=[],
+            source_ids=source_ids,
+            warnings=warnings,
         )
 
     except Exception as error:

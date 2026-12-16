@@ -1,12 +1,39 @@
 
+import json
 from pathlib import Path
 from uuid import uuid4
-import json
 
 import pandas as pd
 
 from app.services.profiling import load_dataset
-from app.storage.dataset_registry import get_connection
+from app.storage.database import get_connection
+
+
+def initialize_cleaning_table():
+    """Initialize the cleaning_runs table in PostgreSQL."""
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS cleaning_runs (
+                cleaned_id TEXT PRIMARY KEY,
+                source_dataset_id TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                approved_proposals TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
 
 
 def generate_cleaning_proposals(file_path, file_format):
@@ -51,7 +78,9 @@ def generate_cleaning_proposals(file_path, file_format):
         })
 
     # 3. Detect extra whitespace
-    for column in df.select_dtypes(include=["object", "string"]).columns:
+    for column in df.select_dtypes(
+        include=["object", "string"]
+    ).columns:
         values = df[column].dropna().astype(str)
 
         affected = int(
@@ -77,7 +106,6 @@ def generate_cleaning_proposals(file_path, file_format):
 
 
 def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
-
     df = load_dataset(file_path, file_format).copy()
 
     available = generate_cleaning_proposals(
@@ -106,7 +134,6 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
 
     # Apply approved cleaning operations
     for proposal_id in approved_ids:
-
         proposal = proposal_map[proposal_id]
         column = proposal["column"]
         strategy = proposal["strategy"]
@@ -146,12 +173,10 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
 
     # Save cleaned file separately
     base_dir = Path(__file__).resolve().parents[2]
-
     output_dir = base_dir / "cleaned"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     cleaned_id = f"clean_{uuid4().hex[:12]}"
-
     output_path = output_dir / f"{cleaned_id}.{file_format}"
 
     if file_format == "csv":
@@ -172,28 +197,19 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
     else:
         raise ValueError("Unsupported file format")
 
-    # Save cleaning run metadata
+    # Save cleaning run metadata in PostgreSQL
     connection = get_connection()
+    cursor = connection.cursor()
 
     try:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS cleaning_runs (
-                cleaned_id TEXT PRIMARY KEY,
-                source_dataset_id TEXT NOT NULL,
-                file_path TEXT NOT NULL,
-                approved_proposals TEXT NOT NULL,
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-
-        connection.execute("""
+        cursor.execute("""
             INSERT INTO cleaning_runs (
                 cleaned_id,
                 source_dataset_id,
                 file_path,
                 approved_proposals
             )
-            VALUES (?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s)
         """, (
             cleaned_id,
             dataset_id,
@@ -203,7 +219,12 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
 
         connection.commit()
 
+    except Exception:
+        connection.rollback()
+        raise
+
     finally:
+        cursor.close()
         connection.close()
 
     return {
