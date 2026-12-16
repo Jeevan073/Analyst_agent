@@ -1,6 +1,6 @@
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
@@ -12,7 +12,7 @@ from app.services.export_service import (
     export_report,
     export_dashboard,
 )
-from app.storage.dataset_registry import get_connection
+from app.storage.database import get_connection
 
 
 router = APIRouter(prefix="/api/exports", tags=["Exports"])
@@ -20,8 +20,10 @@ router = APIRouter(prefix="/api/exports", tags=["Exports"])
 
 def initialize_exports_table():
     connection = get_connection()
+    cursor = connection.cursor()
+
     try:
-        connection.execute("""
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS exports (
                 export_id TEXT PRIMARY KEY,
                 filename TEXT NOT NULL,
@@ -31,18 +33,26 @@ def initialize_exports_table():
             )
         """)
         connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
     finally:
+        cursor.close()
         connection.close()
 
 
 def save_export(export_info: dict):
     connection = get_connection()
+    cursor = connection.cursor()
+
     try:
-        connection.execute(
+        cursor.execute(
             """
             INSERT INTO exports
             (export_id, filename, file_path, file_format)
-            VALUES (?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s)
             """,
             (
                 export_info["export_id"],
@@ -52,22 +62,40 @@ def save_export(export_info: dict):
             ),
         )
         connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
     finally:
+        cursor.close()
         connection.close()
 
 
 def get_export(export_id: str):
     connection = get_connection()
+    cursor = connection.cursor()
+
     try:
-        return connection.execute(
+        cursor.execute(
             """
             SELECT export_id, filename, file_path, file_format
             FROM exports
-            WHERE export_id = ?
+            WHERE export_id = %s
             """,
             (export_id,),
-        ).fetchone()
+        )
+
+        row = cursor.fetchone()
+
+        if row is None:
+            return None
+
+        columns = [column[0] for column in cursor.description]
+        return dict(zip(columns, row))
+
     finally:
+        cursor.close()
         connection.close()
 
 
@@ -182,4 +210,4 @@ def download_export(export_id: str):
     )
 
 
-initialize_exports_table()
+#initialize_exports_table()

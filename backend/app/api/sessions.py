@@ -1,22 +1,23 @@
 
 from uuid import uuid4
-from typing import Optional, Any
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.storage.dataset_registry import get_connection
+from app.storage.database import get_connection
 
 
 router = APIRouter(prefix="/api/sessions", tags=["Sessions"])
 
 
-# Create database tables
+# Initialize PostgreSQL tables
 def initialize_sessions_table():
     connection = get_connection()
+    cursor = connection.cursor()
 
     try:
-        connection.execute("""
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS sessions (
                 session_id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
@@ -25,31 +26,25 @@ def initialize_sessions_table():
             )
         """)
 
-        connection.execute("""
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS session_messages (
                 message_id TEXT PRIMARY KEY,
-                session_id TEXT NOT NULL,
+                session_id TEXT NOT NULL REFERENCES sessions(session_id),
                 role TEXT NOT NULL,
                 content TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (session_id)
-                    REFERENCES sessions(session_id)
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
 
         connection.commit()
 
+    except Exception:
+        connection.rollback()
+        raise
+
     finally:
+        cursor.close()
         connection.close()
-
-
-# Convert SQLite rows into dictionaries
-def rows_to_dicts(cursor, rows):
-    columns = [description[0] for description in cursor.description]
-    return [
-        dict(zip(columns, row))
-        for row in rows
-    ]
 
 
 # Request models
@@ -70,19 +65,25 @@ def create_session(request: CreateSessionRequest):
     session_id = "sess_" + uuid4().hex
 
     connection = get_connection()
+    cursor = connection.cursor()
 
     try:
-        connection.execute(
+        cursor.execute(
             """
             INSERT INTO sessions (session_id, title, dataset_id)
-            VALUES (?, ?, ?)
+            VALUES (%s, %s, %s)
             """,
             (session_id, request.title, request.dataset_id)
         )
 
         connection.commit()
 
+    except Exception:
+        connection.rollback()
+        raise
+
     finally:
+        cursor.close()
         connection.close()
 
     return {
@@ -104,12 +105,15 @@ def save_message(session_id: str, request: SaveMessageRequest):
         )
 
     connection = get_connection()
+    cursor = connection.cursor()
 
     try:
-        session = connection.execute(
-            "SELECT session_id FROM sessions WHERE session_id = ?",
+        cursor.execute(
+            "SELECT session_id FROM sessions WHERE session_id = %s",
             (session_id,)
-        ).fetchone()
+        )
+
+        session = cursor.fetchone()
 
         if session is None:
             raise HTTPException(
@@ -119,23 +123,23 @@ def save_message(session_id: str, request: SaveMessageRequest):
 
         message_id = "msg_" + uuid4().hex
 
-        connection.execute(
+        cursor.execute(
             """
             INSERT INTO session_messages
             (message_id, session_id, role, content)
-            VALUES (?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s)
             """,
-            (
-                message_id,
-                session_id,
-                request.role,
-                request.content
-            )
+            (message_id, session_id, request.role, request.content)
         )
 
         connection.commit()
 
+    except Exception:
+        connection.rollback()
+        raise
+
     finally:
+        cursor.close()
         connection.close()
 
     return {
@@ -151,18 +155,19 @@ def save_message(session_id: str, request: SaveMessageRequest):
 def get_session_history(session_id: str):
 
     connection = get_connection()
+    cursor = connection.cursor()
 
     try:
-        session = connection.execute(
+        cursor.execute(
             """
             SELECT session_id, title, dataset_id, created_at
             FROM sessions
-            WHERE session_id = ?
+            WHERE session_id = %s
             """,
             (session_id,)
         )
 
-        session_row = session.fetchone()
+        session_row = cursor.fetchone()
 
         if session_row is None:
             raise HTTPException(
@@ -170,25 +175,30 @@ def get_session_history(session_id: str):
                 detail="Session not found"
             )
 
-        cursor = connection.execute(
+        session_columns = [column[0] for column in cursor.description]
+        session_data = dict(zip(session_columns, session_row))
+
+        cursor.execute(
             """
             SELECT message_id, role, content, created_at
             FROM session_messages
-            WHERE session_id = ?
-            ORDER BY created_at ASC, rowid ASC
+            WHERE session_id = %s
+            ORDER BY created_at ASC, message_id ASC
             """,
             (session_id,)
         )
 
-        messages = rows_to_dicts(cursor, cursor.fetchall())
+        messages = [
+            dict(zip(
+                [column[0] for column in cursor.description],
+                row
+            ))
+            for row in cursor.fetchall()
+        ]
 
     finally:
+        cursor.close()
         connection.close()
-
-    session_columns = [
-        description[0] for description in session.description
-    ]
-    session_data = dict(zip(session_columns, session_row))
 
     return {
         "session": session_data,
@@ -202,9 +212,10 @@ def get_session_history(session_id: str):
 def list_sessions():
 
     connection = get_connection()
+    cursor = connection.cursor()
 
     try:
-        cursor = connection.execute("""
+        cursor.execute("""
             SELECT
                 s.session_id,
                 s.title,
@@ -214,13 +225,23 @@ def list_sessions():
             FROM sessions s
             LEFT JOIN session_messages m
                 ON s.session_id = m.session_id
-            GROUP BY s.session_id
-            ORDER BY s.created_at DESC
+            GROUP BY
+                s.session_id,
+                s.title,
+                s.dataset_id,
+                s.created_at
+            ORDER BY s.created_at DESC, s.session_id ASC
         """)
 
-        sessions = rows_to_dicts(cursor, cursor.fetchall())
+        columns = [column[0] for column in cursor.description]
+
+        sessions = [
+            dict(zip(columns, row))
+            for row in cursor.fetchall()
+        ]
 
     finally:
+        cursor.close()
         connection.close()
 
     return {
@@ -230,4 +251,4 @@ def list_sessions():
 
 
 # Initialize tables when this module loads
-initialize_sessions_table()
+#initialize_sessions_table()

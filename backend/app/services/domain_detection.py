@@ -2,7 +2,7 @@
 import re
 from datetime import datetime, timezone
 
-from app.storage.dataset_registry import get_connection
+from app.storage.database import get_connection
 from app.services.profiling import load_dataset
 
 
@@ -85,11 +85,12 @@ def detect_domain(columns):
     }
 
 
-def save_domain(dataset_id, domain, method):
+def initialize_domain_table():
     connection = get_connection()
+    cursor = connection.cursor()
 
     try:
-        connection.execute("""
+        cursor.execute("""
             CREATE TABLE IF NOT EXISTS dataset_domains (
                 dataset_id TEXT PRIMARY KEY,
                 domain TEXT NOT NULL,
@@ -97,15 +98,30 @@ def save_domain(dataset_id, domain, method):
                 updated_at TEXT NOT NULL
             )
         """)
+        connection.commit()
 
-        connection.execute("""
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+def save_domain(dataset_id, domain, method):
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
             INSERT INTO dataset_domains
                 (dataset_id, domain, detection_method, updated_at)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(dataset_id) DO UPDATE SET
-                domain = excluded.domain,
-                detection_method = excluded.detection_method,
-                updated_at = excluded.updated_at
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (dataset_id) DO UPDATE SET
+                domain = EXCLUDED.domain,
+                detection_method = EXCLUDED.detection_method,
+                updated_at = EXCLUDED.updated_at
         """, (
             dataset_id,
             domain,
@@ -115,28 +131,27 @@ def save_domain(dataset_id, domain, method):
 
         connection.commit()
 
+    except Exception:
+        connection.rollback()
+        raise
+
     finally:
+        cursor.close()
         connection.close()
 
 
 def get_saved_domain(dataset_id):
     connection = get_connection()
+    cursor = connection.cursor()
 
     try:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS dataset_domains (
-                dataset_id TEXT PRIMARY KEY,
-                domain TEXT NOT NULL,
-                detection_method TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            )
-        """)
-
-        result = connection.execute("""
+        cursor.execute("""
             SELECT domain, detection_method, updated_at
             FROM dataset_domains
-            WHERE dataset_id = ?
-        """, (dataset_id,)).fetchone()
+            WHERE dataset_id = %s
+        """, (dataset_id,))
+
+        result = cursor.fetchone()
 
         if result is None:
             return None
@@ -148,6 +163,7 @@ def get_saved_domain(dataset_id):
         }
 
     finally:
+        cursor.close()
         connection.close()
 
 

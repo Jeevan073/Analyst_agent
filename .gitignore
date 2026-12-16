@@ -21,3 +21,4 @@ __pycache__/
 .env
 /backend/storage/*.db
 rag/storage/chroma_db/
+**/.pytest_cache/
