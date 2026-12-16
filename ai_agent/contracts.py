@@ -82,6 +82,7 @@ class FilterCondition(BaseModel):
 
 class AnalysisPlan(BaseModel):
     intent: Intent
+    knowledge_question: Optional[str] = None
     operation: Optional[AnalyticsOperation] = None
     column: Optional[str] = None
     group_by: Optional[str] = None
