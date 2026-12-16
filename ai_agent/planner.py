@@ -27,6 +27,14 @@ SUPPORTED INTENTS: profile, clean, aggregate, compare, trend, chart, explain.
 Executable analytics in this integration must use intent="aggregate".
 SUPPORTED OPERATIONS: count, count_rows, sum, mean, median, min, max,
 distinct_count.
+HYBRID QUESTIONS:
+- A question may request both a dataset calculation and domain knowledge.
+- For hybrid questions, use intent="aggregate" for the analytics operation.
+- Populate knowledge_question with the knowledge-related part of the question.
+- Keep knowledge_question null for analytics-only questions.
+- For knowledge-only questions, use intent="explain".
+- Do not put the entire original question into knowledge_question.
+- Never invent analytics columns or operations.
 
 FILTERS:
 filters is always a JSON array. Each filter has column, operator, value.
@@ -160,8 +168,14 @@ EXAMPLE: "Total sales by state in California with profit above 200" ->
   "assumptions": []
 }
 
-Return fields: intent, operation, column, group_by, filters, sort_by,
-ascending, limit, needs_clarification, clarification_question, assumptions.
+Return fields: intent, knowledge_question, operation, column, group_by,
+filters, sort_by, ascending, limit, needs_clarification,
+clarification_question, assumptions.
+
+For analytics-only questions, knowledge_question must be null.
+For knowledge-only questions, knowledge_question must be null.
+For hybrid questions, knowledge_question must contain the knowledge-related
+part of the question.
 No markdown fences or text outside JSON.
 """
 
@@ -291,6 +305,7 @@ def normalize_plan_data(data: dict[str, Any]) -> dict[str, Any]:
 
     # Normalize optional fields
     optional_fields = [
+        "knowledge_question",
         "operation",
         "column",
         "group_by",

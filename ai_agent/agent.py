@@ -15,7 +15,8 @@ from ai_agent.conversation_memory import (
     ConversationMemory,
     ConversationTurn,
 )
-
+from rag.retrieval_pipeline import RetrievalPipeline
+from rag.answer_generator import generate_rag_answer
 
 # --------------------------------------------------
 # 0. CONVERSATION MEMORY
@@ -46,7 +47,53 @@ def _save_conversation_turn(
             status=status,
         ),
     )
+def execute_rag_request(
+    question: str,
+    domain: str,
+) -> dict:
+    """Retrieve domain knowledge and generate a grounded answer."""
 
+    domain_mapping = {
+        "sales": "business_sales",
+        "medical": "healthcare",
+    }
+
+    rag_domain = domain_mapping.get(domain)
+
+    if rag_domain is None:
+        return {
+            "answer": (
+                f"No knowledge base is configured for '{domain}'."
+            ),
+            "source_ids": [],
+        }
+
+    pipeline = RetrievalPipeline(domain=rag_domain)
+
+    chunks = pipeline.retrieve(
+        question,
+        n_results=3,
+    )
+
+    return generate_rag_answer(question, chunks)
+# --------------------------------------------------
+# RAG DOMAIN MAPPING
+# --------------------------------------------------
+
+RAG_DOMAIN_MAP = {
+    "sales": "business_sales",
+    "medical": "healthcare",
+    "education": "education",
+    "hr_workforce": "hr_workforce",
+    "real_estate": "real_estate",
+}
+
+
+def get_rag_domain(domain) -> str | None:
+    """Map Agent dataset domains to RAG collections."""
+
+    domain_value = getattr(domain, "value", domain)
+    return RAG_DOMAIN_MAP.get(str(domain_value).lower())
 
 # --------------------------------------------------
 # 1. ANSWER GENERATION
@@ -320,7 +367,7 @@ def process_request(request: AgentRequest) -> AgentResponse:
 
     # STEP 4: Handle clarification
 
-    if plan.needs_clarification:
+    if plan.needs_clarification and plan.intent != Intent.EXPLAIN:
 
         clarification_answer = (
             plan.clarification_question or ""
@@ -382,6 +429,80 @@ def process_request(request: AgentRequest) -> AgentResponse:
             warnings=[],
         )
 
+        # STEP 6: Handle EXPLAIN intent using RAG
+
+    if plan.intent == Intent.EXPLAIN:
+
+        rag_domain = get_rag_domain(request.domain)
+
+        if rag_domain is None:
+            answer = (
+                f"Knowledge retrieval is not configured for "
+                f"the '{request.domain.value}' domain yet."
+            )
+
+            _save_conversation_turn(
+                request=request,
+                plan=plan,
+                answer=answer,
+                status="success",
+            )
+
+            return AgentResponse(
+                status="success",
+                answer=answer,
+                plan=plan,
+                results=None,
+                warnings=["No RAG knowledge base is configured for this domain."],
+            )
+
+        try:
+            # Retrieve relevant domain-specific documents
+            pipeline = RetrievalPipeline(domain=rag_domain)
+
+            retrieved_chunks = pipeline.retrieve(
+                request.question,
+                n_results=3,
+            )
+
+            # Generate an answer grounded in retrieved context
+            rag_result = generate_rag_answer(
+                request.question,
+                retrieved_chunks,
+            )
+
+            answer = rag_result["answer"]
+            source_ids = rag_result["source_ids"]
+
+            # Save conversation
+            _save_conversation_turn(
+                request=request,
+                plan=plan,
+                answer=answer,
+                status="success",
+            )
+
+            return AgentResponse(
+                status="success",
+                answer=answer,
+                plan=plan,
+                results={
+                    "retrieved_count": len(retrieved_chunks),
+                    "sources": source_ids,
+                },
+                source_ids=source_ids,
+                warnings=[],
+            )
+
+        except Exception as error:
+            return AgentResponse(
+                status="error",
+                answer=f"RAG execution failed: {error}",
+                plan=plan,
+                results=None,
+                source_ids=[],
+                warnings=[],
+            )
     # STEP 6: Check other supported intents
 
     if plan.intent != Intent.AGGREGATE:
