@@ -35,20 +35,35 @@ function buildSuggestions(
   // suggested as measures for averages, comparisons, or trends.
   const isIdentifier = (name: string) =>
     /(^id$|(^|[_\\s])id$|_id$|^id[_\\s])/i.test(name.trim());
+  const isNumericType = (type: string) =>
+    /int|float|double|decimal|numeric|number|long|short/i.test(type);
   const numericColumns = columns.filter((column) =>
-    !isIdentifier(column.column_name) &&
-    /int|float|double|decimal|numeric|number/i.test(column.data_type),
+    !isIdentifier(column.column_name) && isNumericType(column.data_type),
   );
-  // Prefer business measures over arbitrary numeric fields such as distance
-  // or coordinates when generating the first suggested question.
-  const measurePriority = /delivery[_\\s]?time|duration|revenue|sales|profit|amount|total|cost|price|salary|income|quantity|score|rating|experience/i;
-  const numeric = (
-    numericColumns.find((column) => measurePriority.test(column.column_name)) ??
-    numericColumns[0]
-  )?.column_name;
-  const categorical = columns.find((column) =>
+  // Rank metrics rather than taking the first matching column. Operational
+  // duration and business outcome measures should outrank experience/distance.
+  const metricRank = (name: string) => {
+    if (/delivery[_\\s]?time|delivery[_\\s]?duration/i.test(name)) return 100;
+    if (/revenue|sales|profit|income|amount|total[_\\s]?cost/i.test(name)) return 90;
+    if (/duration|processing[_\\s]?time|preparation[_\\s]?time|wait[_\\s]?time/i.test(name)) return 80;
+    if (/quantity|price|cost|salary|score|rating/i.test(name)) return 70;
+    if (/distance/i.test(name)) return 50;
+    if (/experience|age|year/i.test(name)) return 20;
+    return 10;
+  };
+  const numeric = [...numericColumns].sort(
+    (a, b) => metricRank(b.column_name) - metricRank(a.column_name),
+  )[0]?.column_name;
+  const categoricalPriority = /traffic|region|category|segment|time[_\\s]?of[_\\s]?day|weather|vehicle|type|status/i;
+  const categoricalColumns = columns.filter((column) =>
     !isIdentifier(column.column_name) &&
-    /object|string|categorical|category|bool|enum/i.test(column.data_type),
+    !isNumericType(column.data_type) &&
+    !/date|timestamp/i.test(column.data_type) &&
+    !/date|timestamp/i.test(column.column_name),
+  );
+  const categorical = (
+    categoricalColumns.find((column) => categoricalPriority.test(column.column_name)) ??
+    categoricalColumns[0]
   )?.column_name;
   // Time-of-day categories are not chronological date fields.
   const date = columns.find((column) =>
