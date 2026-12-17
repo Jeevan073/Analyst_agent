@@ -66,13 +66,44 @@ def _detect_date_columns(df):
             detected[str(column)] = parsed
     return detected
 
+def _detect_identifier_columns(df):
+    """Identify explicit record/key columns so they are not treated as measures."""
+    import re
+
+    identifiers = []
+    for column in df.columns:
+        normalized = re.sub(r"[^a-z0-9]+", "_", str(column).strip().lower()).strip("_")
+        tokens = normalized.split("_") if normalized else []
+        name_hint = (
+            normalized in {"id", "uuid", "guid", "identifier"}
+            or any(token in {"id", "uuid", "guid", "identifier"} for token in tokens)
+            or normalized.endswith(("_key", "_number", "_no"))
+        )
+        if not name_hint:
+            continue
+
+        non_null = df[column].dropna()
+        if non_null.empty:
+            identifiers.append(str(column))
+            continue
+
+        # A key should be mostly unique. Keep low-cardinality fields such as
+        # status_id in the analytical dimensions rather than discarding them.
+        uniqueness = non_null.nunique(dropna=True) / len(non_null)
+        if uniqueness >= 0.8 or normalized in {"id", "uuid", "guid", "identifier"}:
+            identifiers.append(str(column))
+    return identifiers
+
+
 def analyze_dataset(file_path: str, file_format: str, bins: int = 20):
     df = load_dataset(file_path, file_format)
     if df.empty:
         raise ValueError("Cannot run EDA on an empty dataset")
 
-    numeric = df.select_dtypes(include="number")
-    categorical = df.select_dtypes(include=["object", "string", "category", "bool"])
+    identifier_columns = _detect_identifier_columns(df)
+    analysis_df = df.drop(columns=identifier_columns, errors="ignore")
+    numeric = analysis_df.select_dtypes(include="number")
+    categorical = analysis_df.select_dtypes(include=["object", "string", "category", "bool"])
     date_columns = _detect_date_columns(df)
 
     numeric_summary = []
@@ -197,6 +228,8 @@ def analyze_dataset(file_path: str, file_format: str, bins: int = 20):
 
     return {
         "numeric_sample": numeric_sample,
+        "identifier_columns": identifier_columns,
+        "identifier_column_count": len(identifier_columns),
         "date_columns": list(date_columns.keys()),
         "date_numeric_series": date_numeric_series,
         "grouped_comparisons": grouped_comparisons,
