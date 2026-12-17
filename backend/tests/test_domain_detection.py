@@ -65,6 +65,24 @@ def test_detect_medical_domain():
     assert result["scores"]["medical"] > 0
 
 
+def test_detect_food_delivery_dataset_as_enterprise_operations():
+    result = detect_domain([
+        "Order_ID",
+        "Distance_km",
+        "Weather",
+        "Traffic_Level",
+        "Time_of_Day",
+        "Vehicle_Type",
+        "Delivery_Time_min",
+        "Courier_Experience_yrs",
+    ])
+
+    assert result["suggested_domain"] == "enterprise"
+    assert result["scores"]["enterprise"] > result["scores"]["sales"]
+    assert result["scores"]["enterprise"] > result["scores"]["real_estate"]
+    assert result["is_ambiguous"] is False
+
+
 def test_detect_real_estate_domain():
     result = detect_domain([
         "Suburb", "Address", "Rooms", "Type", "Price", "Bedroom2",
