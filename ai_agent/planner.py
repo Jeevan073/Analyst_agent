@@ -375,6 +375,34 @@ def create_analysis_plan(
             for item in request.dataset_profile.columns
         ]
 
+    # Deterministically route grouped descriptive-stat questions to analytics.
+    # This prevents the LLM from mistaking a grouped average for a profile lookup.
+    grouped_stat = any(term in question for term in ("average", "mean", "minimum", "maximum", "min", "max"))
+    grouping_requested = any(term in question for term in (" by ", " per ", "for each", "grouped by", " across "))
+    if grouped_stat and grouping_requested and request.dataset_profile:
+        profile_columns = request.dataset_profile.columns
+        normalized_question = question.replace("_", " ")
+        matched_metric = None
+        matched_group = None
+        for item in profile_columns:
+            name = item.name
+            tokens = [t for t in name.lower().replace("_", " ").split() if t not in {"min", "max", "km", "yrs", "id", "of"}]
+            dtype = str(item.data_type or "").lower()
+            is_numeric = any(t in dtype for t in ("int", "float", "double", "decimal", "numeric"))
+            if tokens and all(token in normalized_question for token in tokens):
+                if is_numeric and matched_metric is None:
+                    matched_metric = name
+                elif not is_numeric and matched_group is None:
+                    matched_group = name
+        if matched_metric and matched_group:
+            operation = "mean" if any(t in question for t in ("average", "mean")) else ("min" if "min" in question or "minimum" in question else "max")
+            return AnalysisPlan(
+                intent=Intent.AGGREGATE,
+                operation=operation,
+                column=matched_metric,
+                group_by=matched_group,
+            )
+
     # Build prompt
     user_prompt = f"""
 DOMAIN:
