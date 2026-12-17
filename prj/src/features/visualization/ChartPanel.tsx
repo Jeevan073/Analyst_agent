@@ -39,13 +39,15 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
   const compatible = useMemo(() => compatibleCharts(result), [result]);
 
   const [chartType, setChartType] = useState<ChartType>(recommendations[0]?.type ?? 'table');
+  // Keep the selection when it still fits; otherwise use the new best recommendation.
+  const activeChartType = compatible.includes(chartType) ? chartType : (recommendations[0]?.type ?? 'table');
   const [showTable, setShowTable] = useState(false);
   const [showLegend, setShowLegend] = useState(true);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title ?? result.title);
   const { toast } = useToast();
 
-  const option = useChartOption(result, chartType, showLegend);
+  const option = useChartOption(result, activeChartType, showLegend);
   const effectiveTitle = onTitleChange ? (title ?? result.title) : draftTitle;
 
   const isDemo = result.meta.source === 'demo';
@@ -154,6 +156,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
               {result.meta.column ? `(${result.meta.column})` : ''}
               {result.meta.groupBy ? ` by ${result.meta.groupBy}` : ''}
               {result.meta.dateGranularity ? ` (${result.meta.dateGranularity === 'day' ? 'daily' : `${result.meta.dateGranularity}ly`})` : ''}
+              {result.meta.dateGranularity ? ` (${result.meta.dateGranularity === 'day' ? 'daily' : `${result.meta.dateGranularity}ly`})` : ''}
             </span>
             {result.meta.filteredRows !== undefined && (
               <span className="mono-readout">· {result.meta.filteredRows.toLocaleString('en-US')} rows scanned</span>
@@ -201,15 +204,15 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
             <button
               key={type}
               role="tab"
-              aria-selected={chartType === type}
+              aria-selected={activeChartType === type}
               onClick={() => setChartType(type)}
               title={
-                type === chartType
+                type === activeChartType
                   ? recommendations.find((r) => r.type === type)?.reason
                   : `Switch to ${CHART_LABELS[type]}`
               }
               className={`rounded-full border px-2.5 py-1 text-[12px] transition-colors ${
-                chartType === type
+                activeChartType === type
                   ? 'border-accent bg-accent-soft font-medium text-accent'
                   : 'border-border text-text-2 hover:border-border-strong hover:text-text'
               }`}
@@ -230,8 +233,8 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
       {/* Recommendation note */}
       {!showTable && result.kind === 'series' && (
         <p className="px-4 pt-2 text-[12px] leading-snug text-text-3">
-          <span className="font-medium text-copper">Why {CHART_LABELS[chartType]}:</span>{' '}
-          {recommendations.find((r) => r.type === chartType)?.reason ??
+          <span className="font-medium text-copper">Why {CHART_LABELS[activeChartType]}:</span>{' '}
+          {recommendations.find((r) => r.type === activeChartType)?.reason ??
             'A valid view of this data shape.'}
         </p>
       )}
@@ -240,13 +243,13 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
       <div className="px-3 pb-3 pt-2">
         {result.kind === 'scalar' ? (
           <ScalarReadout result={result} />
-        ) : showTable || chartType === 'table' ? (
+        ) : showTable || activeChartType === 'table' ? (
           <DataGrid columns={tableColumns} rows={tableRows} maxRows={40} dense />
         ) : (
           <EChart
             option={option}
             height={compact ? 260 : 340}
-            ariaLabel={`${CHART_LABELS[chartType]} chart of ${effectiveTitle}`}
+            ariaLabel={`${CHART_LABELS[activeChartType]} chart of ${effectiveTitle}`}
           />
         )}
       </div>
