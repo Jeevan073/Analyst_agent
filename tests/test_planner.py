@@ -524,3 +524,33 @@ def test_planner_routes_highest_lowest_grouped_average_to_aggregate(
     assert plan.group_by == "Traffic_Level"
     assert plan.sort_by == "result"
     assert plan.ascending is ascending
+
+
+@pytest.mark.parametrize(
+    "question,granularity",
+    [
+        ("Show monthly total Sales_Amount by Order_Date", "month"),
+        ("Show quarterly total Sales_Amount by Order_Date", "quarter"),
+        ("Show yearly total Sales_Amount by Order_Date", "year"),
+    ],
+)
+def test_planner_detects_date_granularity(question, granularity):
+    request = AgentRequest(
+        question=question,
+        dataset_id="sales_dates",
+        domain=Domain.SALES,
+        dataset_profile=DatasetProfile(
+            dataset_id="sales_dates",
+            columns=[
+                DatasetColumn(name="Order_Date", data_type="datetime64[ns]"),
+                DatasetColumn(name="Sales_Amount", data_type="float64"),
+            ],
+        ),
+    )
+
+    plan = create_analysis_plan(request)
+
+    assert plan.operation.value == "sum"
+    assert plan.column == "Sales_Amount"
+    assert plan.group_by == "Order_Date"
+    assert plan.date_granularity == granularity
