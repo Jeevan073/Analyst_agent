@@ -332,4 +332,16 @@ export interface EdaResponse {
   }[];
   correlations: { column_x: string; column_y: string; correlation: number }[];
   numeric_sample: Record<string, number | null>[];
+  date_columns: string[];
+  date_numeric_series: {
+    date_column: string; value_column: string; interval: 'day' | 'week' | 'month';
+    points: { period: string; sum: number | null; mean: number | null; count: number }[];
+  }[];
+  grouped_comparisons: {
+    category_column: string; value_column: string;
+    groups: {
+      category: string; sum: number | null; mean: number | null; count: number;
+      box: [number | null, number | null, number | null, number | null, number | null];
+    }[];
+  }[];
 }
