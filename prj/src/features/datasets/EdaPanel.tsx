@@ -17,7 +17,8 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
     staleTime: 60_000,
   });
 
-  const data = query.data;
+  // Never render an EDA response for a different dataset than the one currently open.
+  const data = query.data?.dataset_id === datasetId ? query.data : undefined;
 
   if (query.isLoading) {
     return <Card><CardBody className="flex items-center justify-center py-12">
@@ -51,7 +52,7 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
         </CardBody>
       </Card>}
 
-      <EdaSmartExplorer data={data} bins={bins} onBinsChange={setBins} />
+      <EdaSmartExplorer key={datasetId} data={data} bins={bins} onBinsChange={setBins} />
 
       <Card instrument>
         <CardHeader title="Numerical analysis" subtitle="Statistical summaries for every numeric column" />
