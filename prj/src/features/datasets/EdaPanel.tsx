@@ -1,17 +1,106 @@
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { EChartsCoreOption } from 'echarts/core';
 import { fetchEda } from '@/services/api/datasets';
 import { Card, CardBody, CardHeader } from '@/components/common/Card';
 import { Badge } from '@/components/common/Badge';
 import { ErrorState, EmptyState } from '@/components/common/states';
 import { OrbitalLoader } from '@/components/scientific/OrbitalLoader';
 import { formatNumber } from '@/utils/format';
+import { EChart, chartTheme } from '@/features/visualization/EChart';
+
+type ViewMode = 'histogram' | 'boxplot';
 
 export function EdaPanel({ datasetId }: { datasetId: string }) {
+  const [selectedColumn, setSelectedColumn] = useState('');
+  const [viewMode, setViewMode] = useState<ViewMode>('histogram');
+  const [bins, setBins] = useState(20);
+
   const query = useQuery({
-    queryKey: ['eda', datasetId],
-    queryFn: () => fetchEda(datasetId),
+    queryKey: ['eda', datasetId, bins],
+    queryFn: () => fetchEda(datasetId, bins),
     staleTime: 60_000,
   });
+
+  const data = query.data;
+  const activeColumn = selectedColumn && data?.numeric_summary.some((item) => item.column === selectedColumn)
+    ? selectedColumn
+    : data?.numeric_summary[0]?.column ?? '';
+
+  const summary = data?.numeric_summary.find((item) => item.column === activeColumn);
+  const distribution = data?.distributions[activeColumn];
+
+  const chartOption = useMemo<EChartsCoreOption>(() => {
+    const theme = chartTheme();
+    const axis = {
+      axisLine: { lineStyle: { color: theme.border } },
+      axisLabel: { color: theme.text3, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+    };
+    if (viewMode === 'histogram' && distribution) {
+      return {
+        grid: { left: 18, right: 18, top: 24, bottom: 42, containLabel: true },
+        tooltip: {
+          trigger: 'axis',
+          backgroundColor: theme.surface,
+          borderColor: theme.border,
+          textStyle: { color: theme.text, fontFamily: 'IBM Plex Mono, monospace', fontSize: 11 },
+          formatter: (items: unknown) => {
+            const item = Array.isArray(items) ? items[0] as { dataIndex: number; value: number } : null;
+            if (!item) return '';
+            const bin = distribution.bins[item.dataIndex];
+            return `${formatNumber(bin.from ?? 0)} – ${formatNumber(bin.to ?? 0)}<br/>${formatNumber(bin.count)} records`;
+          },
+        },
+        xAxis: {
+          type: 'category',
+          data: distribution.bins.map((bin) => bin.from === null ? '—' : formatNumber(bin.from)),
+          name: activeColumn,
+          nameLocation: 'middle',
+          nameGap: 28,
+          ...axis,
+        },
+        yAxis: {
+          type: 'value',
+          name: 'Records',
+          nameTextStyle: { color: theme.text3, fontSize: 10 },
+          axisLabel: { color: theme.text3, fontSize: 10 },
+          splitLine: { lineStyle: { color: theme.border, opacity: 0.55 } },
+        },
+        series: [{
+          type: 'bar',
+          data: distribution.bins.map((bin) => bin.count),
+          barMaxWidth: 42,
+          itemStyle: { color: theme.accent, borderRadius: [4, 4, 0, 0] },
+          emphasis: { itemStyle: { color: theme.measure } },
+        }],
+      };
+    }
+    if (summary) {
+      return {
+        grid: { left: 22, right: 22, top: 24, bottom: 36, containLabel: true },
+        tooltip: {
+          trigger: 'item',
+          backgroundColor: theme.surface,
+          borderColor: theme.border,
+          textStyle: { color: theme.text, fontSize: 11 },
+          formatter: () => `Min: ${formatNumber(summary.min ?? 0)}<br/>Q1: ${formatNumber(summary.q1 ?? 0)}<br/>Median: ${formatNumber(summary.median ?? 0)}<br/>Q3: ${formatNumber(summary.q3 ?? 0)}<br/>Max: ${formatNumber(summary.max ?? 0)}`,
+        },
+        xAxis: { type: 'category', data: [activeColumn], ...axis },
+        yAxis: {
+          type: 'value',
+          axisLabel: { color: theme.text3, fontSize: 10 },
+          splitLine: { lineStyle: { color: theme.border, opacity: 0.55 } },
+        },
+        series: [{
+          type: 'boxplot',
+          data: [[summary.min, summary.q1, summary.median, summary.q3, summary.max]],
+          itemStyle: { color: theme.surface, borderColor: theme.accent, borderWidth: 2 },
+          emphasis: { itemStyle: { borderColor: theme.measure } },
+        }],
+      };
+    }
+    return {};
+  }, [activeColumn, distribution, summary, viewMode]);
 
   if (query.isLoading) {
     return <Card><CardBody className="flex items-center justify-center py-12">
@@ -19,7 +108,7 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
     </CardBody></Card>;
   }
 
-  if (query.isError || !query.data) {
+  if (query.isError || !data) {
     return <Card><ErrorState
       title="Could not run exploratory analysis"
       message={query.error instanceof Error ? query.error.message : 'The EDA request failed.'}
@@ -27,7 +116,6 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
     /></Card>;
   }
 
-  const data = query.data;
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -38,7 +126,60 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
       </div>
 
       <Card instrument>
-        <CardHeader title="Numerical analysis" subtitle="Distribution summaries for numeric columns" />
+        <CardHeader title="Explore a numerical column" subtitle="Choose a field and switch between its frequency distribution and five-number box summary." />
+        <CardBody>
+          {data.numeric_summary.length === 0 ? (
+            <EmptyState title="No numeric columns" description="This dataset has no numeric columns to visualize." showField={false} />
+          ) : (
+            <>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="min-w-[220px] flex-1 text-xs text-text-2">
+                  Numerical column
+                  <select value={activeColumn} onChange={(event) => setSelectedColumn(event.target.value)} className="mt-1.5 w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent">
+                    {data.numeric_summary.map((item) => <option key={item.column} value={item.column}>{item.column}</option>)}
+                  </select>
+                </label>
+                <div className="flex rounded-md border border-border p-1" role="group" aria-label="Distribution chart type">
+                  <button type="button" onClick={() => setViewMode('histogram')} aria-pressed={viewMode === 'histogram'} className={`rounded px-3 py-2 text-xs ${viewMode === 'histogram' ? 'bg-accent-soft text-accent' : 'text-text-2 hover:text-text'}`}>Histogram</button>
+                  <button type="button" onClick={() => setViewMode('boxplot')} aria-pressed={viewMode === 'boxplot'} className={`rounded px-3 py-2 text-xs ${viewMode === 'boxplot' ? 'bg-accent-soft text-accent' : 'text-text-2 hover:text-text'}`}>Box plot</button>
+                </div>
+                {viewMode === 'histogram' && (
+                  <label className="text-xs text-text-2">
+                    Histogram bins
+                    <select value={bins} onChange={(event) => setBins(Number(event.target.value))} className="mt-1.5 block rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent">
+                      {[5, 10, 15, 20, 30, 40, 50].map((value) => <option key={value} value={value}>{value}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+              {summary && (
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {[
+                    ['Mean', summary.mean], ['Median', summary.median], ['Std dev', summary.std],
+                    ['Minimum', summary.min], ['Maximum', summary.max],
+                  ].map(([label, value]) => (
+                    <div key={String(label)} className="rounded-md border border-border bg-surface-2/50 p-3">
+                      <p className="text-[11px] text-text-3">{label}</p>
+                      <p className="mono-readout mt-1 text-sm text-text">{value === null ? '—' : formatNumber(Number(value))}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="mt-3">
+                <EChart option={chartOption} height={330} ariaLabel={`${viewMode} for ${activeColumn}`} />
+              </div>
+              <p className="text-xs text-text-3">
+                {viewMode === 'histogram'
+                  ? 'Each bar shows how many records fall within a value interval. Change the bin count to adjust the level of detail.'
+                  : 'The box shows the interquartile range (Q1–Q3), the center line is the median, and whiskers show the observed minimum and maximum.'}
+              </p>
+            </>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card instrument>
+        <CardHeader title="Numerical analysis" subtitle="Statistical summaries for every numeric column" />
         <CardBody>
           {data.numeric_summary.length === 0 ? <EmptyState title="No numeric columns" description="This dataset has no numeric columns to summarize." showField={false} /> : (
             <div className="overflow-x-auto"><table className="w-full min-w-max text-left text-sm">
