@@ -37,3 +37,29 @@ def test_eda_handles_missing_values_and_constant_numeric_column(tmp_path):
     assert result["numeric_summary"][0]["missing"] == 1
     assert result["distributions"]["score"]["bins"]
     assert result["outlier_summary"][0]["outlier_count"] == 0
+
+
+def test_eda_builds_date_trends_and_category_numeric_comparisons(tmp_path):
+    path = tmp_path / "sales.csv"
+    pd.DataFrame({
+        "order_date": ["2025-01-01", "2025-01-02", "2025-02-01", "2025-02-03"],
+        "region": ["North", "South", "North", "South"],
+        "revenue": [10, 20, 30, 40],
+    }).to_csv(path, index=False)
+
+    result = analyze_dataset(str(path), "csv")
+
+    assert "order_date" in result["date_columns"]
+    trend = next(
+        item for item in result["date_numeric_series"]
+        if item["date_column"] == "order_date" and item["value_column"] == "revenue"
+    )
+    assert trend["interval"] == "day"
+    assert sum(point["sum"] for point in trend["points"]) == 100
+
+    comparison = next(
+        item for item in result["grouped_comparisons"]
+        if item["category_column"] == "region" and item["value_column"] == "revenue"
+    )
+    assert {group["category"] for group in comparison["groups"]} == {"North", "South"}
+    assert all(len(group["box"]) == 5 for group in comparison["groups"])
