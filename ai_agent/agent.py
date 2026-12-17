@@ -483,6 +483,12 @@ def process_request(request: AgentRequest) -> AgentResponse:
 
             answer = rag_result["answer"]
             source_ids = rag_result["source_ids"]
+            source_documents = sorted({
+                chunk.get("metadata", {}).get("source")
+                for chunk in retrieved_chunks
+                if chunk.get("id") in source_ids
+                and chunk.get("metadata", {}).get("source")
+            })
 
             _save_conversation_turn(
                 request=request,
@@ -498,6 +504,7 @@ def process_request(request: AgentRequest) -> AgentResponse:
                 results={
                     "retrieved_count": len(retrieved_chunks),
                     "sources": source_ids,
+                    "source_documents": source_documents,
                 },
                 source_ids=source_ids,
                 warnings=[],
@@ -583,6 +590,12 @@ def process_request(request: AgentRequest) -> AgentResponse:
 
                     rag_answer = rag_result.get("answer", "")
                     source_ids = rag_result.get("source_ids", [])
+                    source_documents = sorted({
+                        chunk.get("metadata", {}).get("source")
+                        for chunk in retrieved_chunks
+                        if chunk.get("id") in source_ids
+                        and chunk.get("metadata", {}).get("source")
+                    })
 
                     if rag_answer:
                         answer += (
@@ -593,6 +606,7 @@ def process_request(request: AgentRequest) -> AgentResponse:
                     results["knowledge"] = {
                         "retrieved_count": len(retrieved_chunks),
                         "sources": source_ids,
+                        "source_documents": source_documents,
                     }
 
                 except Exception as rag_error:
