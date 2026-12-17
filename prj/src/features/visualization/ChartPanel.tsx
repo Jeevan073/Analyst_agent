@@ -39,13 +39,20 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
   const compatible = useMemo(() => compatibleCharts(result), [result]);
 
   const [chartType, setChartType] = useState<ChartType>(recommendations[0]?.type ?? 'table');
+
+  // Preserve the selected chart when compatible.
+  // Fall back to a recommended chart when the data changes.
+  const activeChartType = compatible.includes(chartType)
+    ? chartType
+    : (recommendations[0]?.type ?? 'table');
+
   const [showTable, setShowTable] = useState(false);
   const [showLegend, setShowLegend] = useState(true);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title ?? result.title);
   const { toast } = useToast();
 
-  const option = useChartOption(result, chartType, showLegend);
+  const option = useChartOption(result, activeChartType, showLegend);
   const effectiveTitle = onTitleChange ? (title ?? result.title) : draftTitle;
 
   const isDemo = result.meta.source === 'demo';
@@ -59,11 +66,13 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
   function handleAddToDashboard() {
     const dashboards = safeListDashboards();
     let draft: DashboardDraft;
+
     if (dashboards.length > 0) {
       draft = dashboards[0];
     } else {
       draft = createDashboard('My first dashboard', 'Collected analysis results');
     }
+
     const payloadKey = registerChartPayload({
       result: {
         kind: result.kind,
@@ -75,8 +84,9 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
         meta: { ...result.meta },
         warnings: [...result.warnings],
       },
-      chartType,
+      chartType: activeChartType,
     });
+
     draft.cards.push({
       id: newCardId(),
       type: 'chart',
@@ -93,22 +103,26 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
           meta: { ...result.meta },
           warnings: [...result.warnings],
         },
-        chartType,
+        chartType: activeChartType,
         payloadKey,
       },
     });
+
     saveDashboard(draft);
     toast(`Added to dashboard “${draft.title}”`, 'success');
   }
 
   const tableColumns = ['category', ...result.series.map((series) => series.name)];
+
   const tableRows = useMemo(
     () =>
       result.labels.map((label, index) => {
         const row: Record<string, unknown> = { category: label };
+
         result.series.forEach((series) => {
           row[series.name] = series.values[index];
         });
+
         return row;
       }),
     [result],
@@ -130,6 +144,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
               onBlur={commitTitle}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') commitTitle();
+
                 if (event.key === 'Escape') {
                   setDraftTitle(title ?? result.title);
                   setEditingTitle(false);
@@ -147,20 +162,27 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
               {effectiveTitle}
             </h4>
           )}
+
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-text-3">
             {isDemo ? <DemoBadge /> : <Badge tone="positive">Live result</Badge>}
+
             <span className="mono-readout">
               {result.meta.operation ?? ''}
               {result.meta.column ? `(${result.meta.column})` : ''}
               {result.meta.groupBy ? ` by ${result.meta.groupBy}` : ''}
             </span>
+
             {result.meta.filteredRows !== undefined && (
-              <span className="mono-readout">· {result.meta.filteredRows.toLocaleString('en-US')} rows scanned</span>
+              <span className="mono-readout">
+                · {result.meta.filteredRows.toLocaleString('en-US')} rows scanned
+              </span>
             )}
           </div>
         </div>
+
         <div className="flex shrink-0 items-center gap-1">
           {actions}
+
           <button
             onClick={() => setShowTable((value) => !value)}
             aria-pressed={showTable}
@@ -178,6 +200,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
               </svg>
             )}
           </button>
+
           <button
             onClick={handleAddToDashboard}
             title="Add to dashboard"
@@ -200,15 +223,15 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
             <button
               key={type}
               role="tab"
-              aria-selected={chartType === type}
+              aria-selected={activeChartType === type}
               onClick={() => setChartType(type)}
               title={
-                type === chartType
+                type === activeChartType
                   ? recommendations.find((r) => r.type === type)?.reason
                   : `Switch to ${CHART_LABELS[type]}`
               }
               className={`rounded-full border px-2.5 py-1 text-[12px] transition-colors ${
-                chartType === type
+                activeChartType === type
                   ? 'border-accent bg-accent-soft font-medium text-accent'
                   : 'border-border text-text-2 hover:border-border-strong hover:text-text'
               }`}
@@ -216,6 +239,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
               {CHART_LABELS[type]}
             </button>
           ))}
+
           <button
             onClick={() => setShowLegend((value) => !value)}
             aria-pressed={showLegend}
@@ -229,8 +253,10 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
       {/* Recommendation note */}
       {!showTable && result.kind === 'series' && (
         <p className="px-4 pt-2 text-[12px] leading-snug text-text-3">
-          <span className="font-medium text-copper">Why {CHART_LABELS[chartType]}:</span>{' '}
-          {recommendations.find((r) => r.type === chartType)?.reason ??
+          <span className="font-medium text-copper">
+            Why {CHART_LABELS[activeChartType]}:
+          </span>{' '}
+          {recommendations.find((r) => r.type === activeChartType)?.reason ??
             'A valid view of this data shape.'}
         </p>
       )}
@@ -239,13 +265,13 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
       <div className="px-3 pb-3 pt-2">
         {result.kind === 'scalar' ? (
           <ScalarReadout result={result} />
-        ) : showTable || chartType === 'table' ? (
+        ) : showTable || activeChartType === 'table' ? (
           <DataGrid columns={tableColumns} rows={tableRows} maxRows={40} dense />
         ) : (
           <EChart
             option={option}
             height={compact ? 260 : 340}
-            ariaLabel={`${CHART_LABELS[chartType]} chart of ${effectiveTitle}`}
+            ariaLabel={`${CHART_LABELS[activeChartType]} chart of ${effectiveTitle}`}
           />
         )}
       </div>
@@ -257,18 +283,23 @@ function ScalarReadout({ result }: { result: NormalizedResult }) {
   return (
     <div className="grid-paper flex items-center justify-between rounded-md border border-border bg-surface-2/50 px-5 py-6">
       <div>
-        <p className="mono-readout text-[11px] uppercase tracking-[0.1em] text-text-3">{result.title}</p>
+        <p className="mono-readout text-[11px] uppercase tracking-[0.1em] text-text-3">
+          {result.title}
+        </p>
+
         <p className="mt-1 font-display text-[38px] leading-none tabular-nums text-text">
           {result.value == null
             ? '—'
             : result.value.toLocaleString('en-US', { maximumFractionDigits: 2 })}
         </p>
+
         {result.meta.filteredRows !== undefined && (
           <p className="mt-2 text-[12px] text-text-3">
             from {result.meta.filteredRows.toLocaleString('en-US')} scanned rows
           </p>
         )}
       </div>
+
       <svg width="70" height="70" viewBox="0 0 70 70" fill="none" aria-hidden="true">
         <circle cx="35" cy="35" r="26" stroke="var(--border)" strokeDasharray="2 5" />
         <circle cx="35" cy="35" r="17" stroke="var(--measure)" strokeWidth="1.6" strokeDasharray="80 30" strokeLinecap="round" transform="rotate(-90 35 35)" />
