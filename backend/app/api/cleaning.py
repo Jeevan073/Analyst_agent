@@ -70,7 +70,8 @@ def apply_dataset_cleaning(
             dataset_id,
             dataset["file_path"],
             dataset["file_format"],
-            request.approved_proposal_ids
+            request.approved_proposal_ids,
+            dataset.get("original_filename")
         )
 
         return result
