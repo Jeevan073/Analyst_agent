@@ -310,9 +310,8 @@ export default function AnalystPage() {
             </Button>
           </div>
           <p className="mt-1.5 px-1 text-[11px] text-text-3">
-            Numerical values come from the analytics engine's structured results. The agent
-            currently executes aggregate and profile questions; trend/compare questions are
-            acknowledged but not yet executed by the backend.
+            Numerical values come from structured backend results. The agent executes
+            aggregations, grouped trends, category comparisons and dataset-profile questions.
           </p>
         </form>
       </div>
