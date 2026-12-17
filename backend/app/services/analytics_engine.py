@@ -29,7 +29,8 @@ def execute_analytics(
     filters=None,
     sort_by=None,
     ascending=True,
-    limit=100
+    limit=100,
+    date_granularity=None
 ):
     if operation not in ALLOWED_OPERATIONS:
         raise ValueError("Unsupported analytics operation")
@@ -90,12 +91,33 @@ def execute_analytics(
 
     filtered_rows = len(df)
 
+    # Optional time-bucket grouping. Keep the public group label equal to
+    # the original date column so existing clients remain compatible.
+    group_column = group_by
+    if date_granularity is not None:
+        allowed_granularities = {"day", "week", "month", "quarter", "year"}
+        if date_granularity not in allowed_granularities:
+            raise ValueError("Unsupported date granularity")
+        if group_by is None:
+            raise ValueError("date_granularity requires group_by")
+        parsed_dates = pd.to_datetime(df[group_by], errors="coerce")
+        if parsed_dates.notna().sum() == 0:
+            raise ValueError(f"Column '{group_by}' does not contain valid dates")
+        bucket_column = "__analytics_date_bucket__"
+        if date_granularity == "day":
+            buckets = parsed_dates.dt.strftime("%Y-%m-%d")
+        else:
+            period_code = {"week": "W-SUN", "month": "M", "quarter": "Q", "year": "Y"}[date_granularity]
+            buckets = parsed_dates.dt.to_period(period_code).astype("string")
+        df[bucket_column] = buckets.fillna("Unknown")
+        group_column = bucket_column
+
     # Group-by aggregation
     if group_by is not None:
 
         if operation == "count_rows":
             result = (
-                df.groupby(group_by, dropna=False)
+                df.groupby(group_column, dropna=False)
                 .size()
                 .reset_index(name="result")
             )
@@ -108,14 +130,14 @@ def execute_analytics(
 
             if operation == "count":
                 result = (
-                    df.groupby(group_by, dropna=False)[column]
+                    df.groupby(group_column, dropna=False)[column]
                     .count()
                     .reset_index(name="result")
                 )
 
             elif operation == "distinct_count":
                 result = (
-                    df.groupby(group_by, dropna=False)[column]
+                    df.groupby(group_column, dropna=False)[column]
                     .nunique()
                     .reset_index(name="result")
                 )
@@ -127,22 +149,26 @@ def execute_analytics(
                     )
 
                 result = (
-                    df.groupby(group_by, dropna=False)[column]
+                    df.groupby(group_column, dropna=False)[column]
                     .agg(operation)
                     .reset_index(name="result")
                 )
 
-        # Validate sorting against grouped result columns
+        # Restore the original group column name for API compatibility.
+        if date_granularity is not None:
+            result = result.rename(columns={group_column: group_by})
+
+        # Validate sorting against grouped result columns.
         if sort_by is not None:
             if sort_by not in result.columns:
                 raise ValueError(
                     "sort_by must be a group column or 'result'"
                 )
+            result = result.sort_values(by=sort_by, ascending=ascending)
 
-            result = result.sort_values(
-                by=sort_by,
-                ascending=ascending
-            )
+        # Time buckets are chronological unless result ranking was requested.
+        if date_granularity is not None and sort_by is None:
+            result = result.sort_values(by=group_by, ascending=True)
 
         result = result.head(limit)
 
