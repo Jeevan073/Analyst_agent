@@ -31,14 +31,22 @@ function buildSuggestions(
   profile: ProfileResponse | undefined,
 ): string[] {
   const columns = profile?.profile.columns ?? [];
+  // Numeric identifiers (Order_ID, customer_id, etc.) must never be
+  // suggested as measures for averages, comparisons, or trends.
+  const isIdentifier = (name: string) =>
+    /(^id$|(^|[_\\s])id$|_id$|^id[_\\s])/i.test(name.trim());
   const numeric = columns.find((column) =>
+    !isIdentifier(column.column_name) &&
     /int|float|double|decimal|numeric/i.test(column.data_type),
   )?.column_name;
   const categorical = columns.find((column) =>
+    !isIdentifier(column.column_name) &&
     /object|string|category|bool/i.test(column.data_type),
   )?.column_name;
+  // Time-of-day categories are not chronological date fields.
   const date = columns.find((column) =>
-    /date|time/i.test(column.column_name) || /datetime/i.test(column.data_type),
+    !isIdentifier(column.column_name) &&
+    (/date|timestamp/i.test(column.column_name) || /datetime|date/i.test(column.data_type)),
   )?.column_name;
 
   const prompts = [
