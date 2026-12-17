@@ -342,14 +342,6 @@ def create_analysis_plan(
     # These questions need factual profile metadata, not LLM interpretation
     # or a knowledge-base lookup.
     question = request.question.lower()
-    profile_phrases = (
-        "missing value", "missing values", "null value", "null values",
-        "duplicate row", "duplicate rows", "duplicate record",
-        "data quality", "dataset profile", "profile the dataset",
-        "dataset overview", "column types", "data types",
-        "numerical", "numeric", "categorical", "minimum", "maximum",
-        "average", "mean", "min max", "max and average",
-    )
     profile_only_phrases = (
         "missing value", "missing values", "null value", "null values",
         "duplicate row", "duplicate rows", "duplicate record",
