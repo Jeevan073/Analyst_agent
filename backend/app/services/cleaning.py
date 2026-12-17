@@ -2,11 +2,13 @@
 import json
 from pathlib import Path
 from uuid import uuid4
+from datetime import datetime, timezone
 
 import pandas as pd
 
 from app.services.profiling import load_dataset
 from app.storage.database import get_connection
+from app.storage.dataset_registry import register_dataset
 
 
 def initialize_cleaning_table():
@@ -197,6 +199,24 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
     else:
         raise ValueError("Unsupported file format")
 
+    # Register the cleaned output as a first-class dataset so profiling,
+    # preview, domain detection, and analytics operate on the cleaned data.
+    cleaned_metadata = {
+        "dataset_id": cleaned_id,
+        "original_filename": f"cleaned_{Path(file_path).name}",
+        "stored_filename": output_path.name,
+        "file_format": file_format,
+        "file_size": output_path.stat().st_size,
+        "file_path": str(output_path),
+        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    try:
+        register_dataset(cleaned_metadata)
+    except Exception:
+        output_path.unlink(missing_ok=True)
+        raise
+
     # Save cleaning run metadata in PostgreSQL
     connection = get_connection()
     cursor = connection.cursor()
@@ -230,10 +250,11 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
     return {
         "cleaned_id": cleaned_id,
         "source_dataset_id": dataset_id,
+        "dataset": cleaned_metadata,
         "cleaned_file": output_path.name,
         "file_format": file_format,
         "original_rows": len(load_dataset(file_path, file_format)),
         "cleaned_rows": len(df),
         "approved_operations": changes,
-        "message": "Cleaned dataset saved separately. Original file preserved."
+        "message": "Cleaned dataset registered successfully. Original file preserved."
     }
