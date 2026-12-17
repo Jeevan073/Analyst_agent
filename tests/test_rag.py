@@ -271,7 +271,7 @@ def test_generate_rag_answer_rejects_empty_question():
         generate_rag_answer("", [])
 
 
-def test_generate_rag_answer_rejects_invalid_source_id():
+def test_generate_rag_answer_falls_back_to_retrieved_ids():
     retrieved_chunks = [
         {
             "id": "chunk-001",
@@ -289,11 +289,13 @@ def test_generate_rag_answer_rejects_invalid_source_id():
         "rag.answer_generator.generate_response",
         return_value=fake_response
     ):
-        with pytest.raises(RuntimeError):
-            generate_rag_answer(
-                "What is profit?",
-                retrieved_chunks
-            )
+        result = generate_rag_answer(
+            "What is profit?",
+            retrieved_chunks
+        )
+
+    assert result["answer"] == "Profit is financial gain."
+    assert result["source_ids"] == ["chunk-001"]
 
 
 def test_enterprise_is_a_supported_rag_domain():
