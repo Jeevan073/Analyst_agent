@@ -11,7 +11,7 @@ from app.storage.database import get_connection
 from app.storage.dataset_registry import register_dataset, delete_dataset
 from app.services.domain_detection import (
     get_saved_domain,
-    process_domain,
+    detect_domain,
     save_domain,
 )
 
@@ -250,8 +250,10 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids, original_fi
     # This keeps the analyst domain aligned across multi-step cleaning lineage.
     source_domain = get_saved_domain(dataset_id)
     if source_domain is None:
-        source_metadata = {"file_path": file_path, "file_format": file_format}
-        detected = process_domain(source_metadata)
+        # Reuse the dataframe already loaded for cleaning. This avoids a
+        # second file read and keeps domain inheritance independent of the
+        # domain service's file-loading implementation.
+        detected = detect_domain(df.columns)
         if detected["suggested_domain"] != "unknown":
             save_domain(dataset_id, detected["suggested_domain"], "automatic")
             source_domain = get_saved_domain(dataset_id)
