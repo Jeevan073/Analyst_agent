@@ -29,7 +29,7 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
   if (query.isError || !data) {
     return <Card><ErrorState
       title="Could not run exploratory analysis"
-      message={query.error instanceof Error ? query.error.message : 'The EDA request failed.'}
+      message={query.error instanceof Error ? query.error.message : query.data ? 'The EDA response belongs to a different dataset. Retry to load the selected dataset.' : 'The EDA request failed.'}
       onRetry={() => query.refetch()}
     /></Card>;
   }
