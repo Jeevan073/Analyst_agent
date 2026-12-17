@@ -37,11 +37,13 @@ const SIZE_LABELS: Record<CardSize, string> = {
   lg: 'Large',
 };
 
+// Twelve-column layout supports four compact KPIs, two wide charts, or
+// three medium visualizations per row without leaving unused grid columns.
 const SIZE_CLASS: Record<CardSize, string> = {
-  sm: 'col-span-6 row-span-1 md:col-span-3',
-  md: 'col-span-6 md:col-span-4',
-  wide: 'col-span-6 md:col-span-6',
-  lg: 'col-span-6',
+  sm: 'col-span-6 md:col-span-3',
+  md: 'col-span-12 sm:col-span-6 md:col-span-4',
+  wide: 'col-span-12 md:col-span-6',
+  lg: 'col-span-12',
 };
 
 export default function DashboardEditorPage() {
@@ -142,7 +144,7 @@ export default function DashboardEditorPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+    <div className="mx-auto w-full max-w-[1760px] px-4 pb-16 sm:px-6 lg:px-8 2xl:px-10">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 pt-6">
         <div className="min-w-0">
@@ -190,7 +192,7 @@ export default function DashboardEditorPage() {
       ) : (
         <div
           ref={gridRef}
-          className="grid grid-cols-6 auto-rows-[minmax(120px,auto)] gap-3"
+          className="grid grid-cols-12 auto-rows-[minmax(132px,auto)] items-stretch gap-4 xl:gap-5"
           aria-label="Dashboard cards"
         >
           {cards.map((card, index) => (
@@ -252,10 +254,10 @@ function DashboardCardView({
 
   return (
     <section
-      className={`${SIZE_CLASS[card.size]} flex flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-1`}
+      className={`${SIZE_CLASS[card.size]} flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-surface shadow-1 transition-shadow duration-200 hover:shadow-2`}
       aria-label={`Card: ${card.title}`}
     >
-      <header className="flex items-center justify-between gap-2 border-b border-border/70 px-3.5 py-2">
+      <header className="flex min-h-12 items-center justify-between gap-2 border-b border-border/70 bg-surface-2/35 px-4 py-2.5">
         {editingTitle ? (
           <input
             autoFocus
@@ -311,7 +313,7 @@ function DashboardCardView({
           </button>
         </div>
       </header>
-      <div className="min-h-0 flex-1 p-3">
+      <div className="min-h-0 min-w-0 flex-1 p-3.5 sm:p-4">
         <CardBodyView card={card} onMissingPayload={onMissingPayload} />
       </div>
     </section>
