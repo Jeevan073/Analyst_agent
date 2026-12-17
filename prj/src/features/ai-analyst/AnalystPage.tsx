@@ -50,8 +50,6 @@ function buildSuggestions(
     prompts.push(`Show average ${numeric} by ${categorical}.`);
     prompts.push(`Which ${categorical} has the highest average ${numeric}?`);
   }
-  if (numeric && date) prompts.push(`Show the trend of ${numeric} over ${date}.`);
-
   const domainPrompt: Partial<Record<Domain, string>> = {
     sales: 'Compare performance across the available categories.',
     finance: 'Compare financial measures across the available categories.',
@@ -60,6 +58,7 @@ function buildSuggestions(
     real_estate: 'Compare property measures across the available categories.',
   };
   if (domain && domainPrompt[domain] && categorical) prompts.push(domainPrompt[domain]!);
+  if (numeric && date) prompts.push(`Show the trend of ${numeric} over ${date}.`);
   if (prompts.length < 6) {
     prompts.push('Which columns are numerical and which are categorical?');
   }
