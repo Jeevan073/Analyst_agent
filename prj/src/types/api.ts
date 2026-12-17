@@ -331,4 +331,5 @@ export interface EdaResponse {
     upper_bound: number | null; outlier_count: number; outlier_percentage: number;
   }[];
   correlations: { column_x: string; column_y: string; correlation: number }[];
+  numeric_sample: Record<string, number | null>[];
 }
