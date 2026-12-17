@@ -102,14 +102,9 @@ export function AgentMessage({ turn }: { turn: ChatTurn }) {
                 </div>
               )}
 
-              {/* RAG sources when present */}
+              {/* Prefer readable document names; retain source IDs as a fallback. */}
               {turn.agent?.source_ids && turn.agent.source_ids.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-text-3">Knowledge sources:</span>
-                  {turn.agent.source_ids.map((source) => (
-                    <Badge key={source} tone="ai">{source}</Badge>
-                  ))}
-                </div>
+                <KnowledgeSources agent={turn.agent} />
               )}
             </>
           )}
@@ -177,6 +172,30 @@ function WhitespaceText({ text }: { text: string }) {
           <p key={index}>{line}</p>
         ),
       )}
+    </div>
+  );
+}
+
+
+function KnowledgeSources({ agent }: { agent: NonNullable<ChatTurn['agent']> }) {
+  const rootSources = agent.results?.source_documents;
+  const knowledge = agent.results?.knowledge;
+  const hybridSources =
+    knowledge && typeof knowledge === 'object' && 'source_documents' in knowledge
+      ? (knowledge as { source_documents?: unknown }).source_documents
+      : undefined;
+  const rawSources = Array.isArray(rootSources) ? rootSources : hybridSources;
+  const documents = Array.isArray(rawSources)
+    ? rawSources.filter((source): source is string => typeof source === 'string')
+    : [];
+  const labels = documents.length > 0 ? documents : agent.source_ids;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-[11px] text-text-3">Knowledge sources:</span>
+      {labels.map((source) => (
+        <Badge key={source} tone="ai">{source}</Badge>
+      ))}
     </div>
   );
 }
