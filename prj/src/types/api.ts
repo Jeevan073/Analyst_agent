@@ -326,6 +326,8 @@ export interface EdaResponse {
   column_count: number;
   numeric_column_count: number;
   categorical_column_count: number;
+  identifier_columns: string[];
+  identifier_column_count: number;
   missing_cell_count: number;
   duplicate_row_count: number;
   numeric_summary: {
