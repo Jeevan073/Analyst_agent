@@ -338,18 +338,37 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
     case 'treemap': {
       return {
         color: palette,
-        tooltip: { ...baseTooltip, trigger: 'item' as const },
+        tooltip: {
+          ...baseTooltip,
+          trigger: 'item' as const,
+          formatter: (params: { name: string; value: number }) =>
+            `<strong>${params.name}</strong><br/>${formatNumber(params.value)}`,
+        },
         series: [
           {
             type: 'treemap' as const,
             data: labels.map((label, index) => ({
               name: label,
               value: primary.values[index],
-              itemStyle: { borderColor: theme.surface, borderWidth: 2, gapWidth: 2 },
+              itemStyle: { borderColor: theme.surface, borderWidth: 2, gapWidth: 3 },
             })),
-            label: { color: '#fdfbf5', fontSize: 12, fontWeight: 600, fontFamily: 'IBM Plex Mono, monospace', width: '90%', overflow: 'truncate', formatter: (params: { name: string; value: number }) => `${params.name}\n${formatNumber(params.value)}` }, 
+            // Keep tile text concise so small rectangles remain legible.
+            // The tooltip always exposes the complete category and exact value.
+            label: {
+              show: true,
+              color: '#ffffff',
+              fontSize: 12,
+              fontWeight: 700,
+              fontFamily: 'IBM Plex Mono, monospace',
+              width: '88%',
+              overflow: 'truncate',
+              formatter: (params: { name: string }) => params.name,
+            },
+            upperLabel: { show: false },
             breadcrumb: { show: false },
-            itemStyle: { borderColor: theme.surface, borderWidth: 2, gapWidth: 2 },
+            roam: false,
+            nodeClick: false,
+            itemStyle: { borderColor: theme.surface, borderWidth: 2, gapWidth: 3 },
             animationDuration: 550,
           },
         ],
