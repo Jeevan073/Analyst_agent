@@ -257,7 +257,7 @@ function DashboardCardView({
 
   return (
     <section
-      className={`${SIZE_CLASS[card.size]} ${card.type === 'kpi' ? 'self-start' : 'self-stretch'} flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-surface shadow-1 transition-shadow duration-200 hover:shadow-2`}
+      className={`${card.type === 'chart' && card.size === 'sm' ? 'col-span-12 md:col-span-6' : SIZE_CLASS[card.size]} ${card.type === 'kpi' ? 'self-start' : 'self-stretch'} flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-surface shadow-1 transition-shadow duration-200 hover:shadow-2`}
       aria-label={`Card: ${card.title}`}
     >
       <header className="flex min-h-12 items-center justify-between gap-2 border-b border-border/70 bg-surface-2/35 px-4 py-2.5">
@@ -476,7 +476,7 @@ function ChartCardBody({ card, onMissingPayload }: { card: DashboardCard; onMiss
     );
   }
 
-  const chartHeight = card.size === 'sm' ? 270 : card.size === 'md' ? 340 : card.size === 'wide' ? 360 : 400;
+  const chartHeight = card.size === 'sm' ? 310 : card.size === 'md' ? 360 : card.size === 'wide' ? 380 : 420;
 
   return (
     <div className="flex h-full min-h-56 min-w-0 flex-col">
