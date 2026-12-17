@@ -294,3 +294,11 @@ def test_generate_rag_answer_rejects_invalid_source_id():
                 "What is profit?",
                 retrieved_chunks
             )
+
+
+def test_enterprise_is_a_supported_rag_domain():
+    from rag.vector_store import SUPPORTED_DOMAINS
+    from ai_agent.agent import get_rag_domain
+
+    assert "enterprise" in SUPPORTED_DOMAINS
+    assert get_rag_domain("enterprise") == "enterprise"
