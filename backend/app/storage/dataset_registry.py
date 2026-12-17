@@ -1,4 +1,3 @@
-
 from app.storage.database import get_connection
 
 
@@ -87,6 +86,34 @@ def get_dataset(dataset_id):
         columns = [column[0] for column in cursor.description]
 
         return dict(zip(columns, row))
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+def list_datasets():
+    """Return registered datasets, newest uploads first."""
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                dataset_id,
+                original_filename,
+                stored_filename,
+                file_format,
+                file_size,
+                file_path,
+                uploaded_at
+            FROM datasets
+            ORDER BY uploaded_at DESC, dataset_id DESC
+        """)
+
+        rows = cursor.fetchall()
+        columns = [column[0] for column in cursor.description]
+        return [dict(zip(columns, row)) for row in rows]
 
     finally:
         cursor.close()
