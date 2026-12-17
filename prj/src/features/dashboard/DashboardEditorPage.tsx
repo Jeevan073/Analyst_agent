@@ -41,7 +41,9 @@ const SIZE_LABELS: Record<CardSize, string> = {
 // three medium visualizations per row without leaving unused grid columns.
 const SIZE_CLASS: Record<CardSize, string> = {
   sm: 'col-span-6 md:col-span-3',
-  md: 'col-span-12 sm:col-span-6 md:col-span-4',
+  // Medium and wide cards both occupy half the desktop canvas so charts
+  // retain enough width for axis labels, legends and tooltips.
+  md: 'col-span-12 md:col-span-6',
   wide: 'col-span-12 md:col-span-6',
   lg: 'col-span-12',
 };
@@ -466,7 +468,7 @@ function ChartCardBody({ card, onMissingPayload }: { card: DashboardCard; onMiss
     );
   }
 
-  const chartHeight = card.size === 'sm' ? 190 : card.size === 'md' ? 250 : card.size === 'wide' ? 300 : 360;
+  const chartHeight = card.size === 'sm' ? 230 : card.size === 'md' ? 320 : card.size === 'wide' ? 340 : 380;
 
   return (
     <div className="flex h-full min-h-56 min-w-0 flex-col">
