@@ -31,6 +31,7 @@ class AnalyticsRequest(BaseModel):
 
     column: Optional[str] = None
     group_by: Optional[str] = None
+    date_granularity: Optional[Literal["day", "week", "month", "quarter", "year"]] = None
 
     filters: List[FilterCondition] = Field(default_factory=list)
 
