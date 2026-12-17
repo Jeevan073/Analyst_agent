@@ -464,14 +464,16 @@ function ChartCardBody({ card, onMissingPayload }: { card: DashboardCard; onMiss
     );
   }
 
+  const chartHeight = card.size === 'sm' ? 190 : card.size === 'md' ? 250 : card.size === 'wide' ? 300 : 360;
+
   return (
-    <div className="flex h-full min-h-48 flex-col">
-      <div className="flex flex-wrap items-center gap-1.5 pb-1.5">
+    <div className="flex h-full min-h-56 min-w-0 flex-col">
+      <div className="flex flex-wrap items-center gap-1.5 pb-2">
         {payload.result.meta.source === 'demo' ? <DemoBadge /> : <Badge tone="positive">Live</Badge>}
         <Badge>{CHART_LABELS[payload.chartType as keyof typeof CHART_LABELS] ?? payload.chartType}</Badge>
       </div>
-      <div className="min-h-0 flex-1">
-        <EChart option={option} height={220} ariaLabel={`${card.title} chart`} />
+      <div className="min-h-0 min-w-0 flex-1">
+        <EChart option={option} height={chartHeight} ariaLabel={`${card.title} chart`} />
       </div>
     </div>
   );
