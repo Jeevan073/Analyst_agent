@@ -1,13 +1,14 @@
 /**
  * Dataset Intelligence — registry + upload.
- * Upload posts to the real /api/datasets/upload endpoint; in Demo Mode
+ * Upload and dataset listing use the real backend APIs; in Demo Mode
  * a clearly labeled fixture dataset is registered instead.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DEMO_DATASETS } from '@/services/api/demo/fixtures';
 import { effectiveMode } from '@/services/api/mode';
+import { fetchDatasets } from '@/services/api/datasets';
 import { useDatasetStore } from '@/stores/datasets';
 import { Button } from '@/components/common/Button';
 import { Badge, DemoBadge } from '@/components/common/Badge';
@@ -34,13 +35,33 @@ function formatBugPreservingName(name: string) {
 }
 
 export default function DatasetsPage() {
-  const { datasets, register, forget, setActive, activeDatasetId } = useDatasetStore();
+  const { datasets, register, replaceAll, forget, setActive, activeDatasetId } = useDatasetStore();
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [upload, setUpload] = useState<UploadState>({ phase: 'idle', progress: 0, message: '' });
 
   const isDemo = effectiveMode() === 'demo';
+
+  useEffect(() => {
+    if (isDemo) return;
+    let cancelled = false;
+
+    fetchDatasets()
+      .then((response) => {
+        if (!cancelled) replaceAll(response.datasets);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          const message = error instanceof Error ? error.message : 'Could not refresh datasets from the backend.';
+          toast(`Showing cached datasets. ${message}`, 'error');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemo, replaceAll, toast]);
 
   const handleFiles = useCallback(
     async (files: FileList | null) => {
@@ -127,7 +148,7 @@ export default function DatasetsPage() {
         <h2 className="font-display text-2xl text-text">Dataset Intelligence</h2>
         <p className="mt-1 text-sm text-text-3">
           Upload a file, then inspect its profile, detected domain and cleaning proposals.
-          The backend keeps datasets server-side; this browser only remembers which ones you uploaded.
+          Dataset metadata is loaded from the backend registry and remains available across browser sessions.
         </p>
       </div>
 
@@ -256,7 +277,7 @@ export default function DatasetsPage() {
         <Card instrument className="lg:col-span-3">
           <CardHeader
             title="Your datasets"
-            subtitle="Uploaded in this browser — stored server-side by the backend"
+            subtitle="Persisted in the backend registry"
             actions={
               datasets.length > 0 ? (
                 <span className="mono-readout text-[11px] text-text-3">{datasets.length} registered</span>
@@ -295,7 +316,7 @@ export default function DatasetsPage() {
                     <button
                       onClick={() => {
                         forget(dataset.dataset_id);
-                        toast(`Removed ${dataset.original_filename} from this browser's registry`);
+                        toast(`Removed ${dataset.original_filename} from this browser's cached list`);
                       }}
                       aria-label={`Forget dataset ${dataset.original_filename}`}
                       className="rounded p-1.5 text-text-3 hover:bg-caution-soft hover:text-caution"
@@ -309,9 +330,7 @@ export default function DatasetsPage() {
               </ul>
             )}
             <p className="mt-3 text-xs leading-relaxed text-text-3">
-              The backend exposes no dataset-listing endpoint, so this registry lives in
-              your browser. Clearing site data forgets the list — files already on the
-              server remain untouched.
+              Removing an item only clears this browser's cached list. It does not delete the dataset from the backend.
             </p>
           </CardBody>
         </Card>
