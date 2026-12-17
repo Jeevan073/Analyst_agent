@@ -154,6 +154,7 @@ def execute_analytics_request(
         "operation": plan.operation.value,
         "column": plan.column,
         "group_by": plan.group_by,
+        "date_granularity": plan.date_granularity,
         "filters": [
             item.model_dump(mode="json")
             for item in plan.filters
