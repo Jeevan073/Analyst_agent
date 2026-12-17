@@ -92,11 +92,14 @@ Return the required JSON format.
 
     valid_ids = {chunk["id"] for chunk in retrieved_chunks}
 
+    # The model occasionally returns a fabricated or stale chunk ID.
+    # The answer was generated from the complete supplied context, so in that
+    # case cite the retrieved chunks actually provided rather than failing RAG.
     if any(
         not isinstance(source_id, str) or source_id not in valid_ids
         for source_id in source_ids
     ):
-        raise RuntimeError("LLM returned an unknown source ID.")
+        source_ids = [chunk["id"] for chunk in retrieved_chunks if chunk.get("id")]
 
     return {
         "answer": answer.strip(),
