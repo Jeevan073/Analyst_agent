@@ -5,9 +5,9 @@
  * Do not add fields the backend does not return.
  */
 
-export type Domain = 'sales' | 'finance' | 'enterprise' | 'medical';
+export type Domain = 'sales' | 'finance' | 'enterprise' | 'medical' | 'real_estate';
 
-export const DOMAINS: Domain[] = ['sales', 'finance', 'enterprise', 'medical'];
+export const DOMAINS: Domain[] = ['sales', 'finance', 'enterprise', 'medical', 'real_estate'];
 
 /* ---------------- Dataset upload ---------------- */
 
