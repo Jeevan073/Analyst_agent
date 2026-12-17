@@ -338,10 +338,47 @@ def create_analysis_plan(
     The analytics backend performs calculations.
     """
 
+    # Resolve "which category has the highest/lowest average metric?" before
+    # the broad descriptive-statistics profile route. These are grouped
+    # analytics questions, even when the user does not say "by" or "across".
+    question = request.question.lower()
+    if request.dataset_profile:
+        profile_columns = request.dataset_profile.columns
+        normalized_question = question.replace("_", " ").replace("-", " ")
+        asks_average = any(term in normalized_question for term in ("average", "mean"))
+        asks_highest = any(term in normalized_question for term in ("highest", "greatest", "largest", "maximum", "most"))
+        asks_lowest = any(term in normalized_question for term in ("lowest", "smallest", "minimum", "least"))
+        asks_which_group = any(term in normalized_question for term in ("which ", "what "))
+        if asks_average and (asks_highest or asks_lowest) and asks_which_group:
+            matched_metric = None
+            matched_group = None
+            for item in profile_columns:
+                name = item.name
+                tokens = [
+                    token for token in name.lower().replace("_", " ").replace("-", " ").split()
+                    if token not in {"min", "max", "km", "yrs", "year", "years", "id", "of"}
+                ]
+                dtype = str(item.data_type or "").lower()
+                is_numeric = any(token in dtype for token in ("int", "float", "double", "decimal", "numeric"))
+                if not tokens or not all(token in normalized_question for token in tokens):
+                    continue
+                if is_numeric and matched_metric is None:
+                    matched_metric = name
+                elif not is_numeric and matched_group is None:
+                    matched_group = name
+            if matched_metric and matched_group:
+                return AnalysisPlan(
+                    intent=Intent.AGGREGATE,
+                    operation="mean",
+                    column=matched_metric,
+                    group_by=matched_group,
+                    sort_by="result",
+                    ascending=asks_lowest,
+                )
+
     # Route deterministic dataset-quality questions directly to profiling.
     # These questions need factual profile metadata, not LLM interpretation
     # or a knowledge-base lookup.
-    question = request.question.lower()
     profile_only_phrases = (
         "missing value", "missing values", "null value", "null values",
         "duplicate row", "duplicate rows", "duplicate record",
