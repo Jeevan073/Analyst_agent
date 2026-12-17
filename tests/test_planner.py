@@ -390,3 +390,28 @@ def test_planner_handles_top_n_requests(
     assert plan.sort_by == "result"
     assert plan.ascending is ascending
     assert plan.limit == limit
+
+# --------------------------------------------------
+# DATASET PROFILE / QUALITY INTENT ROUTING
+# --------------------------------------------------
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Are there any missing values in the cleaned dataset?",
+        "How many duplicate rows are present?",
+        "Show me the data quality of this dataset.",
+        "Give me a dataset overview.",
+    ],
+)
+def test_planner_routes_dataset_quality_questions_to_profile(question):
+    request = create_sales_request().model_copy(
+        update={"question": question}
+    )
+
+    with patch("ai_agent.planner.generate_response") as mock_generate:
+        plan = create_analysis_plan(request)
+
+    assert plan.intent.value == "profile"
+    assert plan.operation is None
+    mock_generate.assert_not_called()
