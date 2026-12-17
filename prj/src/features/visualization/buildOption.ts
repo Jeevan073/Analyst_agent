@@ -16,10 +16,10 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
   // Give the plot the available card space while reserving enough room for
   // readable axis labels. Horizontal charts need extra left room for names.
   const grid = {
-    left: type === 'hbar' ? 18 : 14,
-    right: type === 'hbar' ? 34 : 22,
-    top: result.series.length > 1 ? 42 : 22,
-    bottom: type === 'hbar' ? 18 : labels.length > 8 ? 54 : 38,
+    left: type === 'hbar' ? 30 : 24,
+    right: type === 'hbar' ? 42 : 28,
+    top: result.series.length > 1 ? 48 : 30,
+    bottom: type === 'hbar' ? 26 : labels.length > 8 ? 68 : 52,
     containLabel: true,
   };
 
@@ -43,8 +43,10 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
       fontWeight: 500,
       margin: 12,
       fontFamily: 'IBM Plex Mono, monospace',
-      rotate: labels.length > 8 && type !== 'hbar' ? 32 : 0,
+      rotate: labels.length > 6 && type !== 'hbar' ? 32 : 0,
       hideOverlap: true,
+      overflow: 'truncate',
+      width: 104,
     },
   };
 
@@ -154,23 +156,26 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
       return {
         color: palette,
         tooltip: { ...baseTooltip, trigger: 'item' as const },
-        legend: { ...legendStyle(theme), bottom: 0, top: undefined },
+        legend: { ...legendStyle(theme), bottom: 0, top: undefined, left: 'center', width: '92%', itemGap: 12, textStyle: { color: theme.text, fontSize: 11, fontWeight: 500 } },
         series: [
           {
             type: 'pie' as const,
-            radius: type === 'doughnut' ? ['42%', '70%'] : ['0%', '70%'],
-            center: ['50%', '46%'],
+            radius: type === 'doughnut' ? ['46%', '66%'] : ['0%', '66%'],
+            center: ['50%', '44%'],
             data: labels.map((label, index) => ({
               name: label,
               value: primary.values[index],
               itemStyle: { color: palette[index % palette.length] },
             })),
             label: {
-              color: theme.text2,
-              fontSize: 11,
-              formatter: (params: { name: string; percent: number }) => `${params.name} ${params.percent}%`,
+              show: labels.length <= 6,
+              position: 'inside' as const,
+              color: '#ffffff',
+              fontSize: 10,
+              fontWeight: 600,
+              formatter: (params: { percent: number }) => `${params.percent}%`,
             },
-            labelLine: { lineStyle: { color: theme.border } },
+            labelLine: { show: false },
             animationDuration: 550,
           },
         ],
