@@ -352,12 +352,13 @@ export interface EdaResponse {
   date_columns: string[];
   date_numeric_series: {
     date_column: string; value_column: string; interval: 'day' | 'week' | 'month';
-    points: { period: string; sum: number | null; mean: number | null; count: number }[];
+    points: { period: string; sum: number | null; mean: number | null; median: number | null; min: number | null; max: number | null; count: number }[];
   }[];
   grouped_comparisons: {
     category_column: string; value_column: string;
     groups: {
-      category: string; sum: number | null; mean: number | null; count: number;
+      category: string; sum: number | null; mean: number | null; median: number | null;
+      min: number | null; max: number | null; count: number;
       box: [number | null, number | null, number | null, number | null, number | null];
     }[];
   }[];
