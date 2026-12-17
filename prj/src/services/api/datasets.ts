@@ -17,6 +17,7 @@ import type {
   DomainAssignResponse,
   DomainDetectResponse,
   DomainGetResponse,
+  EdaResponse,
   ProfileResponse,
   UploadResponse,
 } from '@/types/api';
@@ -67,4 +68,10 @@ export function applyCleaning(
 /** Permanently delete a dataset from the backend registry and storage. */
 export function deleteDataset(datasetId: string): Promise<{ message: string; dataset_id: string }> {
   return apiDelete<{ message: string; dataset_id: string }>(`/datasets/${datasetId}`);
+}
+
+
+/** Fetch factual, chart-ready EDA results for the selected dataset. */
+export function fetchEda(datasetId: string): Promise<EdaResponse> {
+  return apiGet<EdaResponse>(`/datasets/${datasetId}/eda`);
 }
