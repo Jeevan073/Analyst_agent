@@ -12,7 +12,8 @@ import type { NormalizedResult } from '@/types/analysis';
 import { CHART_LABELS } from '@/features/visualization/chartLogic';
 import { getChartPayload } from './dashboardModel';
 import type { DashboardCard, DashboardDraft } from './dashboardModel';
-import './DashboardEditorPage';
+// Ensure ECharts chart types and canvas renderer are registered before PDF rendering.
+import '@/features/visualization/EChart';
 
 const PAGE_W = 210;
 const PAGE_H = 297;
