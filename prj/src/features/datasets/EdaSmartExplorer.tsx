@@ -86,8 +86,25 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
       const trendValues = dateSeries ? dateSeries.points.map(point => point[aggregate]) : timeOfDayGroups.map(group => group[aggregate]);
       const trendInterval = dateSeries?.interval ?? 'time of day';
       return {
-        tooltip: { trigger: 'axis' }, grid: { left: 55, right: 25, top: 25, bottom: 65, containLabel: true },
-        xAxis: { type: 'category', boundaryGap: false, data: trendLabels, name: trendInterval, axisLabel: { color: theme.text3, rotate: dateSeries ? 25 : 0 } },
+        tooltip: {
+          trigger: 'axis',
+          valueFormatter: (value: unknown) =>
+            typeof value === 'number' && Number.isFinite(value)
+              ? value.toFixed(2)
+              : String(value ?? '—'),
+        },
+        // Extra right/bottom room prevents the axis title and rotated date labels
+        // from being clipped by the chart container.
+        grid: { left: 55, right: 40, top: 25, bottom: dateSeries ? 75 : 65, containLabel: true },
+        xAxis: {
+          type: 'category',
+          boundaryGap: false,
+          data: trendLabels,
+          name: trendInterval,
+          nameLocation: 'middle',
+          nameGap: dateSeries ? 52 : 38,
+          axisLabel: { color: theme.text3, rotate: dateSeries ? 25 : 0, hideOverlap: true },
+        },
         yAxis: { type: 'value', name: aggregate === 'count' ? 'Records' : x + ' (' + aggregate + ')', ...axis },
         series: [{ type: 'line', smooth: true, data: trendValues, showSymbol: trendValues.length < 40, areaStyle: mode === 'area' ? { opacity: 0.22 } : undefined, itemStyle: { color: theme.accent } }],
       };
