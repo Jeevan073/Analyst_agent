@@ -26,7 +26,6 @@ const LINE = [224, 216, 204] as const;
 const ACCENT = [188, 75, 38] as const;
 const PDF_SURFACE = '#ffffff';
 const PDF_TEXT = '#403830';
-const PDF_MUTED = '#746b62';
 const PDF_GRID = '#e8e2da';
 
 function textLines(pdf: jsPDF, value: string, width: number, fontSize: number): string[] {
