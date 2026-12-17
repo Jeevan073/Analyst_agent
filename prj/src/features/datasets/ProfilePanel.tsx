@@ -110,6 +110,45 @@ export function ProfilePanel({
 
   return (
     <div className="space-y-5">
+      <Card instrument>
+        <CardHeader
+          title="Data quality indicator"
+          subtitle={profile.quality.label + " · completeness 50%, uniqueness 30%, formatting 20%"}
+          actions={<Badge tone={profile.quality.score >= 90 ? 'positive' : profile.quality.score >= 70 ? 'measure' : 'caution'}>{profile.quality.score}/100</Badge>}
+        />
+        <CardBody>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {([
+              ['Completeness', profile.quality.dimensions.completeness],
+              ['Uniqueness', profile.quality.dimensions.uniqueness],
+              ['Text formatting', profile.quality.dimensions.formatting],
+            ] as const).map(([label, score]) => (
+              <div key={label} className="rounded-md border border-border bg-surface-2/60 px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="text-text-2">{label}</span>
+                  <span className="mono-readout text-text">{score}%</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3">
+                  <div className="h-full rounded-full bg-copper" style={{ width: `${score}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+          {profile.quality.issues.length > 0 ? (
+            <ul className="mt-3 space-y-1.5 text-[12px] text-text-2">
+              {profile.quality.issues.map((issue) => (
+                <li key={issue.type}>• {issue.message}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-[12px] text-positive">No missing cells, duplicate rows or text-whitespace issues detected.</p>
+          )}
+          <p className="mt-3 text-[11px] text-text-3">
+            This is a rule-based indicator, not a measure of statistical accuracy. Outliers are not penalized automatically.
+          </p>
+        </CardBody>
+      </Card>
+
       <div className="grid gap-4 lg:grid-cols-3">
         <Card instrument className="lg:col-span-2">
           <CardHeader title="Column-level statistics" subtitle="Computed by the backend profiling service" />
