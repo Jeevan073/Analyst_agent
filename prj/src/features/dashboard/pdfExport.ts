@@ -97,9 +97,9 @@ async function renderChartPng(card: DashboardCard): Promise<string | null> {
   try {
     chart = echarts.init(host, undefined, { renderer: 'canvas', width, height, devicePixelRatio: 2 });
     chart.setOption({
-      backgroundColor: '#211c17',
+      ...applyPdfChartTheme(option) as object,
+      backgroundColor: PDF_SURFACE,
       animation: false,
-      ...option,
     }, true);
     chart.resize({ width, height, animation: { duration: 0 } });
     return chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: PDF_SURFACE });
