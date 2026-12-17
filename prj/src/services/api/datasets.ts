@@ -20,7 +20,7 @@ import type {
   ProfileResponse,
   UploadResponse,
 } from '@/types/api';
-import { apiGet, apiPost, apiPostForm } from './client';
+import { apiDelete, apiGet, apiPost, apiPostForm } from './client';
 
 export function fetchDatasets(): Promise<DatasetListResponse> {
   return apiGet<DatasetListResponse>('/datasets');
@@ -61,4 +61,10 @@ export function applyCleaning(
   return apiPost<CleaningApplyResponse>(`/datasets/${datasetId}/cleaning/apply`, {
     approved_proposal_ids: approvedProposalIds,
   });
+}
+
+
+/** Permanently delete a dataset from the backend registry and storage. */
+export function deleteDataset(datasetId: string): Promise<{ message: string; dataset_id: string }> {
+  return apiDelete<{ message: string; dataset_id: string }>(`/datasets/${datasetId}`);
 }
