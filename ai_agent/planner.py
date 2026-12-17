@@ -350,7 +350,27 @@ def create_analysis_plan(
         "numerical", "numeric", "categorical", "minimum", "maximum",
         "average", "mean", "min max", "max and average",
     )
-    if any(phrase in question for phrase in profile_phrases):
+    profile_only_phrases = (
+        "missing value", "missing values", "null value", "null values",
+        "duplicate row", "duplicate rows", "duplicate record",
+        "data quality", "dataset profile", "profile the dataset",
+        "dataset overview", "column types", "data types",
+        "numerical", "numeric", "categorical",
+    )
+    is_profile_question = any(
+        phrase in question for phrase in profile_only_phrases
+    )
+    asks_for_descriptive_stats = any(
+        phrase in question
+        for phrase in ("minimum", "maximum", "average", "mean", "min", "max")
+    )
+    asks_for_grouping = any(
+        phrase in question
+        for phrase in (" by ", " per ", "for each", "grouped by")
+    )
+    if is_profile_question or (
+        asks_for_descriptive_stats and not asks_for_grouping
+    ):
         return AnalysisPlan(intent=Intent.PROFILE)
 
     # Extract available dataset columns
