@@ -76,13 +76,46 @@ function sanitizeClone(doc: Document) {
 }
 
 async function captureCard(element: HTMLElement): Promise<HTMLCanvasElement> {
-  return html2canvas(element, {
-    backgroundColor: '#211c17',
-    scale: 2,
-    useCORS: true,
-    logging: false,
-    onclone: sanitizeClone,
-  });
+  const rect = element.getBoundingClientRect();
+  const captureWidth = Math.ceil(Math.max(element.scrollWidth, rect.width));
+  const captureHeight = Math.ceil(Math.max(element.scrollHeight, rect.height));
+
+  element.setAttribute('data-dashboard-pdf-card', 'true');
+  try {
+    return await html2canvas(element, {
+      backgroundColor: '#211c17',
+      scale: 2,
+      width: captureWidth,
+      height: captureHeight,
+      windowWidth: Math.max(document.documentElement.scrollWidth, captureWidth),
+      windowHeight: Math.max(document.documentElement.scrollHeight, captureHeight),
+      scrollX: 0,
+      scrollY: 0,
+      x: rect.left + window.scrollX,
+      y: rect.top + window.scrollY,
+      useCORS: true,
+      logging: false,
+      onclone: (clonedDocument) => {
+        sanitizeClone(clonedDocument);
+        const clonedCard = clonedDocument.querySelector<HTMLElement>('[data-dashboard-pdf-card="true"]');
+        if (clonedCard) {
+          // Dashboard cards intentionally clip overflow in the interactive
+          // grid. PDF capture must expose the complete card content instead.
+          clonedCard.style.setProperty('overflow', 'visible', 'important');
+          clonedCard.style.setProperty('height', 'auto', 'important');
+          clonedCard.style.setProperty('max-height', 'none', 'important');
+          clonedCard.style.setProperty('min-height', '0', 'important');
+          clonedCard.querySelectorAll<HTMLElement>(':scope > div').forEach((body) => {
+            body.style.setProperty('overflow', 'visible', 'important');
+            body.style.setProperty('height', 'auto', 'important');
+            body.style.setProperty('min-height', '0', 'important');
+          });
+        }
+      },
+    });
+  } finally {
+    element.removeAttribute('data-dashboard-pdf-card');
+  }
 }
 
 export async function exportDashboardToPdf(draft: DashboardDraft, gridElement: HTMLElement): Promise<void> {
