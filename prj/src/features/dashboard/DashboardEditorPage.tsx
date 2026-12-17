@@ -11,7 +11,6 @@ import { Button } from '@/components/common/Button';
 import { Badge, DemoBadge } from '@/components/common/Badge';
 import { Dialog } from '@/components/common/Dialog';
 import { ErrorState, EmptyState } from '@/components/common/states';
-import { StatCard } from '@/components/common/StatCard';
 import { useToast } from '@/components/common/Toast';
 import { EChart } from '@/features/visualization/EChart';
 import { buildOption } from '@/features/visualization/buildOption';
@@ -374,16 +373,24 @@ function CardMenu({ card, onResize }: { card: DashboardCard; onResize: (size: Ca
 
 function CardBodyView({ card, onMissingPayload }: { card: DashboardCard; onMissingPayload: () => void }) {
   switch (card.type) {
-    case 'kpi':
+    case 'kpi': {
+      const tone = card.kpi?.tone ?? 'measure';
+      const toneClass = tone === 'positive' ? 'bg-positive' : tone === 'accent' ? 'bg-accent' : tone === 'ai' ? 'bg-ai' : tone === 'neutral' ? 'bg-text-3' : 'bg-measure';
+      const valueClass = tone === 'positive' ? 'text-positive' : tone === 'accent' ? 'text-accent' : tone === 'ai' ? 'text-ai' : tone === 'neutral' ? 'text-text' : 'text-measure';
       return (
-        <StatCard
-          label={card.kpi?.label ?? card.title}
-          value={card.kpi?.value ?? '—'}
-          unit={card.kpi?.unit}
-          tone={card.kpi?.tone ?? 'measure'}
-          className="border-0 shadow-none"
-        />
+        <div className="flex h-full min-h-28 flex-col justify-between">
+          <div className={`h-1 w-10 rounded-full ${toneClass}`} />
+          <div className="mt-4 min-w-0">
+            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-text-3">{card.kpi?.label ?? card.title}</p>
+            <p className={`mt-2 truncate font-display text-[clamp(1.8rem,3vw,2.5rem)] leading-none tabular-nums ${valueClass}`} title={card.kpi?.value ?? '—'}>
+              {card.kpi?.value ?? '—'}
+              {card.kpi?.unit && <span className="ml-1.5 text-sm font-normal text-text-3">{card.kpi.unit}</span>}
+            </p>
+          </div>
+          <p className="mt-3 text-[10px] uppercase tracking-[0.1em] text-text-3">Key performance indicator</p>
+        </div>
       );
+    }
 
     case 'text':
       return (
