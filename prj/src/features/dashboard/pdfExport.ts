@@ -76,7 +76,7 @@ function applyPdfChartTheme(value: unknown, parentKey = ''): unknown {
     themed.lineStyle = lineStyle;
   }
   if (parentKey === 'legend') {
-    const textStyle = (themed.textStyle && typeof themed.textStyle === 'object')
+    const textStyle: Record<string, unknown> = (themed.textStyle && typeof themed.textStyle === 'object')
       ? { ...(themed.textStyle as Record<string, unknown>), color: PDF_TEXT }
       : { color: PDF_TEXT };
     const currentSize = typeof textStyle.fontSize === 'number' ? textStyle.fontSize : 10;
