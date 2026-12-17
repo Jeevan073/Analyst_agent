@@ -107,7 +107,7 @@ def generate_cleaning_proposals(file_path, file_format):
     }
 
 
-def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
+def apply_cleaning(dataset_id, file_path, file_format, approved_ids, original_filename=None):
     df = load_dataset(file_path, file_format).copy()
 
     available = generate_cleaning_proposals(
@@ -203,7 +203,7 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
     # preview, domain detection, and analytics operate on the cleaned data.
     cleaned_metadata = {
         "dataset_id": cleaned_id,
-        "original_filename": f"cleaned_{Path(file_path).name}",
+        "original_filename": f"cleaned_{Path(original_filename or file_path).name}",
         "stored_filename": output_path.name,
         "file_format": file_format,
         "file_size": output_path.stat().st_size,
