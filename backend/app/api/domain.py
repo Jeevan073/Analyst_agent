@@ -19,7 +19,7 @@ router = APIRouter(
 
 class DomainRequest(BaseModel):
     domain: Optional[
-        Literal["sales", "finance", "enterprise", "medical"]
+        Literal["sales", "finance", "enterprise", "medical", "real_estate"]
     ] = None
 
 
