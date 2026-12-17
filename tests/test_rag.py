@@ -302,3 +302,17 @@ def test_enterprise_is_a_supported_rag_domain():
 
     assert "enterprise" in SUPPORTED_DOMAINS
     assert get_rag_domain("enterprise") == "enterprise"
+
+
+def test_real_estate_domain_is_supported_by_agent_contract_and_rag():
+    from ai_agent.agent import get_rag_domain
+    from ai_agent.contracts import AgentRequest, Domain
+
+    request = AgentRequest(
+        question="What affects property prices?",
+        dataset_id="property_001",
+        domain=Domain.REAL_ESTATE,
+    )
+
+    assert request.domain == Domain.REAL_ESTATE
+    assert get_rag_domain(request.domain) == "real_estate"
