@@ -63,3 +63,21 @@ def test_eda_builds_date_trends_and_category_numeric_comparisons(tmp_path):
     )
     assert {group["category"] for group in comparison["groups"]} == {"North", "South"}
     assert all(len(group["box"]) == 5 for group in comparison["groups"])
+
+
+def test_eda_detects_day_first_date_strings_for_line_charts(tmp_path):
+    path = tmp_path / "melbourne.csv"
+    pd.DataFrame({
+        "Date": ["03/01/2016", "04/01/2016", "05/02/2016", "06/02/2016"],
+        "Suburb": ["North", "South", "North", "South"],
+        "Price": [500000, 600000, 550000, 650000],
+    }).to_csv(path, index=False)
+
+    result = analyze_dataset(str(path), "csv")
+
+    assert "Date" in result["date_columns"]
+    trend = next(
+        item for item in result["date_numeric_series"]
+        if item["date_column"] == "Date" and item["value_column"] == "Price"
+    )
+    assert len(trend["points"]) >= 2
