@@ -358,7 +358,7 @@ def create_analysis_plan(
     )
     asks_for_grouping = any(
         phrase in question
-        for phrase in (" by ", " per ", "for each", "grouped by")
+        for phrase in (" by ", " per ", "for each", "grouped by", " across ")
     )
     if is_profile_question or (
         asks_for_descriptive_stats and not asks_for_grouping
