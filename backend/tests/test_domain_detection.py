@@ -77,6 +77,38 @@ def test_detect_real_estate_domain():
     assert "Landsize" in result["matched_columns"]["real_estate"]
 
 
+def test_detect_domain_reports_confidence_for_clear_match():
+    result = detect_domain([
+        "Suburb", "Address", "Rooms", "Bedroom2", "Bathroom",
+        "Landsize", "BuildingArea", "YearBuilt", "CouncilArea",
+    ])
+
+    assert result["suggested_domain"] == "real_estate"
+    assert result["candidate_domain"] == "real_estate"
+    assert result["confidence"] > 0.8
+    assert result["is_ambiguous"] is False
+    assert result["runner_up_domain"] is None or result["runner_up_domain"] == "sales"
+
+
+def test_detect_domain_marks_competing_evidence_ambiguous():
+    result = detect_domain(["Revenue", "Customer", "Balance", "Account"])
+
+    assert result["suggested_domain"] == "unknown"
+    assert result["candidate_domain"] in {"sales", "finance"}
+    assert result["is_ambiguous"] is True
+    assert result["runner_up_domain"] in {"sales", "finance"}
+    assert "choose a domain manually" in result["reason"]
+
+
+def test_detect_domain_requires_more_than_one_weak_signal():
+    result = detect_domain(["Region"])
+
+    assert result["suggested_domain"] == "unknown"
+    assert result["is_ambiguous"] is False
+    assert result["confidence"] == 1.0
+    assert "Not enough" in result["reason"]
+
+
 def test_detect_unknown_domain():
     result = detect_domain([
         "RandomColumn",
