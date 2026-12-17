@@ -83,6 +83,7 @@ def execute_rag_request(
 RAG_DOMAIN_MAP = {
     "sales": "business_sales",
     "medical": "healthcare",
+    "enterprise": "enterprise",
     "education": "education",
     "hr_workforce": "hr_workforce",
     "real_estate": "real_estate",
