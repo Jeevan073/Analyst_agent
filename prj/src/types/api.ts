@@ -49,6 +49,16 @@ export interface DatasetProfile {
   total_columns: number;
   duplicate_rows: number;
   memory_usage_bytes: number;
+  quality: {
+    score: number;
+    label: string;
+    dimensions: {
+      completeness: number;
+      uniqueness: number;
+      formatting: number;
+    };
+    issues: { type: string; count: number; message: string }[];
+  };
   columns: ProfileColumn[];
   preview: Record<string, string>[];
 }
