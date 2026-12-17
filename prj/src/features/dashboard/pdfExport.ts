@@ -66,6 +66,8 @@ function applyPdfChartTheme(value: unknown, parentKey = ''): unknown {
 
   if (parentKey === 'axisLabel' || parentKey === 'textStyle' || parentKey === 'axisName' || parentKey === 'nameTextStyle') {
     themed.color = PDF_TEXT;
+    const currentSize = typeof themed.fontSize === 'number' ? themed.fontSize : 10;
+    themed.fontSize = Math.max(currentSize, 12);
   }
   if (parentKey === 'axisLine' || parentKey === 'axisTick' || parentKey === 'splitLine') {
     const lineStyle = (themed.lineStyle && typeof themed.lineStyle === 'object')
@@ -77,6 +79,8 @@ function applyPdfChartTheme(value: unknown, parentKey = ''): unknown {
     const textStyle = (themed.textStyle && typeof themed.textStyle === 'object')
       ? { ...(themed.textStyle as Record<string, unknown>), color: PDF_TEXT }
       : { color: PDF_TEXT };
+    const currentSize = typeof textStyle.fontSize === 'number' ? textStyle.fontSize : 10;
+    textStyle.fontSize = Math.max(currentSize, 12);
     themed.textStyle = textStyle;
   }
   return themed;
@@ -138,8 +142,8 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
 
   const measureCard = (card: DashboardCard, width: number): number => {
     const titleLines = titleHeight(card.title, width);
-    if (card.type === 'chart') return 17 + (titleLines - 1) * 4 + width * 0.62 + 9;
-    if (card.type === 'kpi') return 48;
+    if (card.type === 'chart') return 19 + (titleLines - 1) * 4 + width * 0.72 + 10;
+    if (card.type === 'kpi') return 56;
     if (card.type === 'image') return 83;
     const bodyLines = textLines(pdf, card.text?.body ?? '', width - 14, 8).length;
     const headingLines = card.text?.heading ? textLines(pdf, card.text.heading, width - 14, 9).length : 0;
@@ -196,7 +200,11 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(20);
       pdf.setTextColor(...ACCENT);
-      const value = card.kpi?.value ?? '—';
+      const rawValue = card.kpi?.value ?? '—';
+      const numericValue = typeof rawValue === 'string' && rawValue.trim() !== '' ? Number(rawValue.replace(/,/g, '')) : Number.NaN;
+      const value = Number.isFinite(numericValue)
+        ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(numericValue)
+        : rawValue;
       pdf.text(value, x + 6, Math.min(y + height - 8, contentY + 18), { maxWidth: width - 12 });
       if (card.kpi?.unit) {
         pdf.setFont('helvetica', 'normal');
