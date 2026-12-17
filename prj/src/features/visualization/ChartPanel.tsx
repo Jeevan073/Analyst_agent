@@ -77,7 +77,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
         meta: { ...result.meta },
         warnings: [...result.warnings],
       },
-      chartType,
+      chartType: activeChartType,
     });
     draft.cards.push({
       id: newCardId(),
@@ -95,7 +95,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
           meta: { ...result.meta },
           warnings: [...result.warnings],
         },
-        chartType,
+        chartType: activeChartType,
         payloadKey,
       },
     });
@@ -155,7 +155,6 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
               {result.meta.operation ?? ''}
               {result.meta.column ? `(${result.meta.column})` : ''}
               {result.meta.groupBy ? ` by ${result.meta.groupBy}` : ''}
-              {result.meta.dateGranularity ? ` (${result.meta.dateGranularity === 'day' ? 'daily' : `${result.meta.dateGranularity}ly`})` : ''}
               {result.meta.dateGranularity ? ` (${result.meta.dateGranularity === 'day' ? 'daily' : `${result.meta.dateGranularity}ly`})` : ''}
             </span>
             {result.meta.filteredRows !== undefined && (
