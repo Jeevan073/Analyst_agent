@@ -6,6 +6,7 @@
  */
 
 export type ResultSource = 'live' | 'demo';
+export type DateGranularity = 'day' | 'week' | 'month' | 'quarter' | 'year';
 
 export interface NormalizedSeries {
   name: string;
@@ -28,6 +29,7 @@ export interface NormalizedResult {
     operation?: string;
     column?: string | null;
     groupBy?: string | null;
+    dateGranularity?: DateGranularity;
     filteredRows?: number;
     resultCount?: number;
     source: ResultSource;
