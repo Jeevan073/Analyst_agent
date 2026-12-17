@@ -150,7 +150,7 @@ export function DomainPanel({ datasetId, columns }: { datasetId: string; columns
                   Evidence confidence: {Math.round(detection.confidence * 100)}%
                 </span>
                 {detection.is_ambiguous && (
-                  <Badge tone="warning">Ambiguous match</Badge>
+                  <Badge tone="caution">Ambiguous match</Badge>
                 )}
               </div>
               <p className="mt-2 text-[12px] text-text-2">{detection.reason}</p>
