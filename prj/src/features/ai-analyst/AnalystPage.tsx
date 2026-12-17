@@ -31,48 +31,80 @@ function buildSuggestions(
   profile: ProfileResponse | undefined,
 ): string[] {
   const columns = profile?.profile.columns ?? [];
-  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-  const isIdentifier = (name: string) =>
-    /(^|_)(id|uuid|guid|index|row_number|serial)($|_)/i.test(normalize(name)) ||
-    /^(id|uuid|guid|index|serial)$/i.test(normalize(name));
-  const isNumericType = (type: string) =>
-    /int|float|double|decimal|numeric|number|long|short/i.test(type);
-  const isDateColumn = (column: (typeof columns)[number]) =>
+  if (!columns.length) {
+    return [
+      'Give me an overview of this dataset.',
+      'Are there any missing values or duplicate rows?',
+      'Which columns are numerical, categorical and date fields?',
+    ];
+  }
+
+  type Column = (typeof columns)[number];
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const tokens = (value: string) => normalize(value).split('_').filter(Boolean);
+  const isNumericType = (type: string) => /int|float|double|decimal|numeric|number|long|short/i.test(type);
+  const isDateColumn = (column: Column) =>
     /date|timestamp|datetime/i.test(column.data_type) ||
-    /(^|_)(date|datetime|timestamp|created_at|updated_at)($|_)/i.test(normalize(column.column_name));
-
-  const numericColumns = columns.filter((column) =>
-    !isIdentifier(column.column_name) && isNumericType(column.data_type),
-  );
-  // Use broadly applicable semantic hints (not assumptions about a particular
-  // business domain); otherwise fall back to the first usable numeric column.
-  const metricRank = (name: string) => {
-    const normalized = normalize(name);
-    if (/amount|value|revenue|sales|profit|total|cost|price|quantity|count|score|rating|measure/.test(normalized)) return 2;
-    if (/time|duration|rate|percentage|percent|balance|volume|weight|distance|age/.test(normalized)) return 1;
-    return 0;
+    tokens(column.column_name).some((token) => ['date', 'datetime', 'timestamp'].includes(token));
+  const isIdentifier = (column: Column) => {
+    const nameTokens = tokens(column.column_name);
+    const explicitId = nameTokens.some((token) =>
+      ['id', 'uuid', 'guid', 'index', 'serial', 'row_number'].includes(token),
+    );
+    const nearUnique = profile.profile.total_rows > 0 &&
+      column.unique_values / profile.profile.total_rows >= 0.98 &&
+      column.unique_values > 20;
+    return explicitId || (nearUnique && /code|number|key|ref/i.test(column.column_name));
   };
-  const metrics = [...numericColumns].sort(
-    (a, b) => metricRank(b.column_name) - metricRank(a.column_name),
-  );
-  const primaryMetric = metrics[0]?.column_name;
-  const secondaryMetric = metrics.find(
-    (column) => column.column_name !== primaryMetric,
-  )?.column_name;
 
-  const dateColumns = columns.filter((column) =>
-    !isIdentifier(column.column_name) && isDateColumn(column),
+  const usable = columns.filter((column) => !isIdentifier(column));
+  const numericColumns = usable.filter((column) =>
+    isNumericType(column.data_type) && column.unique_values > 1,
   );
-  const dimensionColumns = columns.filter((column) =>
-    !isIdentifier(column.column_name) &&
-    !isNumericType(column.data_type) &&
-    !isDateColumn(column),
+  const dateColumns = usable.filter(isDateColumn);
+  const dimensions = usable.filter((column) =>
+    !isNumericType(column.data_type) && !isDateColumn(column) && column.unique_values > 1,
   );
-  const primaryDimension = dimensionColumns[0]?.column_name;
-  const secondaryDimension = dimensionColumns.find(
-    (column) => column.column_name !== primaryDimension,
-  )?.column_name;
-  const dateColumn = dateColumns[0]?.column_name;
+
+  // Rank fields by broadly reusable analytical roles, not by a named industry.
+  // Outcome/measure terms outrank identifiers, descriptive attributes and
+  // supporting context such as age or experience.
+  const metricScore = (column: Column) => {
+    const name = tokens(column.column_name);
+    let score = 0;
+    if (name.some((token) => ['amount', 'value', 'revenue', 'sales', 'profit', 'price', 'cost', 'salary', 'income', 'total', 'balance'].includes(token))) score += 35;
+    if (name.some((token) => ['duration', 'time', 'score', 'rating', 'rate', 'percentage', 'percent', 'quantity', 'volume', 'count', 'weight'].includes(token))) score += 25;
+    if (name.some((token) => ['distance', 'experience', 'age', 'year', 'latitude', 'longitude', 'id', 'index'].includes(token))) score -= 15;
+    if (name.some((token) => ['target', 'outcome', 'result', 'performance'].includes(token))) score += 15;
+    const cardinality = profile.profile.total_rows
+      ? column.unique_values / profile.profile.total_rows
+      : 0;
+    if (cardinality > 0.9 && column.unique_values > 30) score -= 5;
+    if (column.missing_percentage > 50) score -= 8;
+    return score;
+  };
+  const metrics = [...numericColumns].sort((a, b) => metricScore(b) - metricScore(a));
+  const primaryMetric = metrics[0];
+  const secondaryMetric = metrics.find((column) => column.column_name !== primaryMetric?.column_name);
+
+  const dimensionScore = (column: Column) => {
+    const name = tokens(column.column_name);
+    let score = 0;
+    if (name.some((token) => ['category', 'type', 'group', 'segment', 'region', 'department', 'status', 'class', 'level', 'channel', 'mode', 'team', 'tier'].includes(token))) score += 20;
+    if (name.some((token) => ['name', 'description', 'comment', 'address', 'email', 'phone'].includes(token))) score -= 12;
+    const count = column.unique_values;
+    // Prefer dimensions with enough groups to compare, but avoid free-text
+    // columns with hundreds/thousands of distinct values.
+    if (count >= 2 && count <= 20) score += 12;
+    else if (count <= 50) score += 4;
+    else score -= 15;
+    if (column.missing_percentage > 50) score -= 8;
+    return score;
+  };
+  const rankedDimensions = [...dimensions].sort((a, b) => dimensionScore(b) - dimensionScore(a));
+  const primaryDimension = rankedDimensions[0];
+  const secondaryDimension = rankedDimensions.find((column) => column.column_name !== primaryDimension?.column_name);
+  const primaryDate = dateColumns[0];
 
   const prompts = [
     'Give me an overview of this dataset.',
@@ -81,23 +113,26 @@ function buildSuggestions(
   ];
 
   if (primaryMetric) {
-    prompts.push(`Summarize ${primaryMetric} with its average, minimum and maximum.`);
-  }
-  if (primaryMetric && primaryDimension) {
-    prompts.push(`Compare average ${primaryMetric} across ${primaryDimension}.`);
-    prompts.push(`Which ${primaryDimension} has the highest average ${primaryMetric}?`);
-  } else if (primaryMetric) {
-    prompts.push(`Show the distribution of ${primaryMetric}.`);
-  }
-  if (primaryMetric && dateColumn) {
-    prompts.push(`Show how ${primaryMetric} changes over ${dateColumn}.`);
+    prompts.push(`Summarize ${primaryMetric.column_name} with its average, minimum and maximum.`);
   } else if (primaryDimension) {
-    prompts.push(`Show the record count for each ${primaryDimension}.`);
+    prompts.push(`Show the distribution of records across ${primaryDimension.column_name}.`);
   }
-  if (secondaryMetric && primaryDimension) {
-    prompts.push(`Compare ${secondaryMetric} across ${primaryDimension}.`);
+
+  if (primaryMetric && primaryDimension) {
+    prompts.push(`Compare average ${primaryMetric.column_name} across ${primaryDimension.column_name}.`);
+    prompts.push(`Which ${primaryDimension.column_name} has the highest average ${primaryMetric.column_name}?`);
+  } else if (primaryMetric) {
+    prompts.push(`Show the distribution of ${primaryMetric.column_name}.`);
   } else if (secondaryDimension) {
-    prompts.push(`Show the distribution of records across ${secondaryDimension}.`);
+    prompts.push(`Compare record counts across ${secondaryDimension.column_name}.`);
+  }
+
+  if (primaryMetric && primaryDate) {
+    prompts.push(`Show how ${primaryMetric.column_name} changes over ${primaryDate.column_name}.`);
+  } else if (secondaryMetric && primaryDimension) {
+    prompts.push(`Compare ${secondaryMetric.column_name} across ${primaryDimension.column_name}.`);
+  } else if (secondaryDimension) {
+    prompts.push(`Show the distribution of records across ${secondaryDimension.column_name}.`);
   }
 
   return [...new Set(prompts)].slice(0, 6);
