@@ -61,7 +61,6 @@ def analyze_dataset(
             operation=request.operation,
             column=request.column,
             group_by=request.group_by,
-            date_granularity=request.date_granularity,
             filters=[
                 item.model_dump()
                 for item in request.filters
