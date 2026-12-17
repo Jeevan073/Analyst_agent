@@ -100,7 +100,6 @@ export async function exportDashboardToPdf(draft: DashboardDraft, gridElement: H
   const gap = 7;
   const contentWidth = pageWidth - margin * 2;
   const columnWidth = (contentWidth - gap) / 2;
-  const maxContentHeight = pageHeight - margin * 2;
   let cursorY = margin;
 
   const addReportHeader = (firstPage: boolean) => {
@@ -173,7 +172,7 @@ export async function exportDashboardToPdf(draft: DashboardDraft, gridElement: H
     const rightScale = right ? columnWidth / (right.width / right.height) : 0;
     const naturalRowHeight = Math.max(leftScale, rightScale);
     const availableHeight = pageHeight - margin - cursorY;
-    if (rowHeight > availableHeight && cursorY > margin + 12) addReportHeader(false);
+    if (naturalRowHeight > availableHeight && cursorY > margin + 12) addReportHeader(false);
 
     const usableHeight = pageHeight - margin - cursorY;
     const fitScale = Math.min(1, usableHeight / naturalRowHeight);
