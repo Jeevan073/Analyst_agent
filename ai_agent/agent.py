@@ -229,19 +229,53 @@ def generate_answer(plan, results: dict) -> str:
         f"Analytics completed. Result: {formatted_value}.",
     )
 
-def generate_profile_answer(profile) -> str:
-    """Generate a readable dataset overview from profile metadata."""
+def generate_profile_answer(profile, question: str | None = None) -> str:
+    """Answer targeted data-quality questions or provide a full overview."""
 
     data = profile.profile_data or {}
+    question_text = (question or "").lower()
+    duplicate_rows = data.get("duplicate_rows")
+    columns = data.get("columns", [])
+
+    if any(term in question_text for term in ("duplicate", "duplicated")):
+        if duplicate_rows is not None:
+            count = _format_value(duplicate_rows)
+            if duplicate_rows == 0:
+                return "There are no duplicate rows in this dataset."
+            return f"This dataset contains {count} duplicate rows."
+        return "Duplicate-row statistics are not available in the dataset profile."
+
+    if any(term in question_text for term in ("missing", "null", "blank", "empty value")):
+        missing_by_column = []
+        total_missing = 0
+        complete_counts = True
+
+        for item in columns:
+            if not isinstance(item, dict):
+                continue
+            count = item.get("missing_values")
+            if not isinstance(count, (int, float)):
+                complete_counts = False
+                continue
+            total_missing += count
+            if count > 0:
+                missing_by_column.append(
+                    f"{item.get('column_name', 'Unknown')}: {_format_value(count)}"
+                )
+
+        if complete_counts:
+            if total_missing == 0:
+                return "There are no missing values in this dataset."
+            details = "; ".join(missing_by_column)
+            return (
+                f"This dataset contains {_format_value(total_missing)} missing values. "
+                f"By column: {details}."
+            )
+        return "Missing-value statistics are not fully available in the dataset profile."
 
     total_rows = data.get("total_rows", profile.row_count)
-    total_columns = data.get(
-        "total_columns",
-        len(profile.columns),
-    )
-    duplicate_rows = data.get("duplicate_rows")
+    total_columns = data.get("total_columns", len(profile.columns))
     memory_usage = data.get("memory_usage_bytes")
-    columns = data.get("columns", [])
 
     answer = "Dataset Overview\n"
     answer += "================\n"
@@ -252,14 +286,10 @@ def generate_profile_answer(profile) -> str:
     answer += f"Total columns: {_format_value(total_columns)}\n"
 
     if duplicate_rows is not None:
-        answer += (
-            f"Duplicate rows: {_format_value(duplicate_rows)}\n"
-        )
+        answer += f"Duplicate rows: {_format_value(duplicate_rows)}\n"
 
     if memory_usage is not None:
-        answer += (
-            f"Memory usage: {_format_value(memory_usage)} bytes\n"
-        )
+        answer += f"Memory usage: {_format_value(memory_usage)} bytes\n"
 
     answer += "\nColumn Details\n"
 
@@ -276,34 +306,22 @@ def generate_profile_answer(profile) -> str:
         answer += f"  Data type: {dtype}\n"
 
         if missing is not None:
-            answer += (
-                f"  Missing values: {_format_value(missing)}\n"
-            )
+            answer += f"  Missing values: {_format_value(missing)}\n"
 
         if column.get("missing_percentage") is not None:
-            answer += (
-                f"  Missing percentage: "
-                f"{column['missing_percentage']}%\n"
-            )
+            answer += f"  Missing percentage: {column['missing_percentage']}%\n"
 
         if unique is not None:
-            answer += (
-                f"  Unique values: {_format_value(unique)}\n"
-            )
+            answer += f"  Unique values: {_format_value(unique)}\n"
 
         samples = column.get("sample_values")
-
         if isinstance(samples, list) and samples:
             answer += f"  Sample values: {', '.join(map(str, samples))}\n"
 
     if not columns:
         answer += "\nDetailed column statistics are unavailable.\n"
-
         for column in profile.columns:
-            answer += (
-                f"- {column.name}: "
-                f"{column.data_type or 'Unknown'}\n"
-            )
+            answer += f"- {column.name}: {column.data_type or 'Unknown'}\n"
 
     return answer.strip()
 
@@ -388,7 +406,7 @@ def process_request(request: AgentRequest) -> AgentResponse:
     # STEP 5: Handle PROFILE intent
     if plan.intent == Intent.PROFILE:
         profile = request.dataset_profile
-        answer = generate_profile_answer(profile)
+        answer = generate_profile_answer(profile, request.question)
 
         profile_results = (
             profile.profile_data
@@ -495,20 +513,25 @@ def process_request(request: AgentRequest) -> AgentResponse:
                 warnings=[],
             )
 
-    # STEP 7: Check supported analytics intents
-    if plan.intent != Intent.AGGREGATE:
+    # STEP 7: Execute intents supported by the existing analytics API.
+    executable_intents = {
+        Intent.AGGREGATE,
+        Intent.TREND,
+        Intent.COMPARE,
+    }
+    if plan.intent not in executable_intents or plan.operation is None:
         return AgentResponse(
             status="error",
             answer=(
-                f"The '{plan.intent.value}' intent has been "
-                "planned but is not yet supported by the "
-                "analytics execution integration."
+                f"The '{plan.intent.value}' intent cannot be executed "
+                "by the current analytics engine. Try an aggregate, "
+                "trend, or category-comparison question."
             ),
             plan=plan,
             results=None,
             warnings=[
-                "Currently, only aggregate and profile plans "
-                "are supported."
+                "The analytics engine currently supports single-metric "
+                "aggregations with optional grouping and filters."
             ],
         )
 
