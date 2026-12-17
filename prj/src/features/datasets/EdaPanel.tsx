@@ -42,6 +42,15 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
         <Card><CardBody><p className="text-xs text-text-3">Missing cells</p><p className="mono-readout mt-1 text-xl">{formatNumber(data.missing_cell_count)}</p></CardBody></Card>
       </div>
 
+      {data.identifier_column_count > 0 && <Card>
+        <CardBody>
+          <p className="text-sm font-medium">Identifier columns excluded from statistical analysis</p>
+          <p className="mt-1 text-xs text-text-3">
+            {data.identifier_columns.join(', ')} — these fields identify records and are not meaningful numeric measures or category distributions.
+          </p>
+        </CardBody>
+      </Card>}
+
       <EdaSmartExplorer data={data} bins={bins} onBinsChange={setBins} />
 
       <Card instrument>
