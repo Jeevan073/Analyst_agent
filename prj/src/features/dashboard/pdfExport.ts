@@ -173,9 +173,6 @@ export async function exportDashboardToPdf(draft: DashboardDraft, gridElement: H
     const rightScale = right ? columnWidth / (right.width / right.height) : 0;
     const naturalRowHeight = Math.max(leftScale, rightScale);
     const availableHeight = pageHeight - margin - cursorY;
-    const rowScale = Math.min(1, availableHeight / naturalRowHeight);
-    const rowHeight = naturalRowHeight * rowScale;
-
     if (rowHeight > availableHeight && cursorY > margin + 12) addReportHeader(false);
 
     const usableHeight = pageHeight - margin - cursorY;
@@ -192,7 +189,6 @@ export async function exportDashboardToPdf(draft: DashboardDraft, gridElement: H
 
     cursorY += Math.max(leftHeight, right ? (right.height / right.width) * columnWidth * fitScale : 0) + gap;
 
-    if (index + 2 < captures.length) addReportHeader(false);
   }
 
   // Small page numbers make multi-page reports easier to navigate.
