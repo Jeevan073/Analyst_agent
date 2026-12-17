@@ -477,3 +477,94 @@ def test_agent_does_not_reuse_context_after_dataset_changes():
 
     finally:
         conversation_memory.clear_session(session_id)
+
+
+# --------------------------------------------------
+# TARGETED PROFILE ANSWER REGRESSION TESTS
+# --------------------------------------------------
+
+def test_agent_answers_duplicate_question_without_full_overview():
+    from ai_agent.agent import generate_profile_answer
+
+    profile = create_profile().model_copy(update={
+        "profile_data": {
+            "total_rows": 100,
+            "total_columns": 2,
+            "duplicate_rows": 0,
+            "columns": [
+                {"column_name": "sales_amount", "missing_values": 0},
+                {"column_name": "region", "missing_values": 0},
+            ],
+        }
+    })
+
+    answer = generate_profile_answer(
+        profile,
+        "How many duplicate rows are present?",
+    )
+
+    assert answer == "There are no duplicate rows in this dataset."
+    assert "Dataset Overview" not in answer
+
+
+def test_agent_answers_missing_values_question_directly():
+    from ai_agent.agent import generate_profile_answer
+
+    profile = create_profile().model_copy(update={
+        "profile_data": {
+            "total_rows": 100,
+            "total_columns": 2,
+            "duplicate_rows": 0,
+            "columns": [
+                {"column_name": "sales_amount", "missing_values": 3},
+                {"column_name": "region", "missing_values": 0},
+            ],
+        }
+    })
+
+    answer = generate_profile_answer(
+        profile,
+        "Are there any missing values?",
+    )
+
+    assert "3 missing values" in answer
+    assert "sales_amount: 3" in answer
+    assert "Dataset Overview" not in answer
+
+
+@pytest.mark.parametrize("intent", [Intent.TREND, Intent.COMPARE])
+def test_agent_executes_grouped_trend_and_compare_plans(intent):
+    request = create_request()
+    plan = AnalysisPlan(
+        intent=intent,
+        operation=AnalyticsOperation.MEAN,
+        column="sales_amount",
+        group_by="region",
+    )
+    backend_result = {
+        "operation": "mean",
+        "column": "sales_amount",
+        "group_by": "region",
+        "filtered_rows": 100,
+        "results": [
+            {"region": "West", "result": 120.0},
+            {"region": "East", "result": 100.0},
+        ],
+    }
+
+    with patch(
+        "ai_agent.agent.create_analysis_plan",
+        return_value=plan,
+    ), patch(
+        "ai_agent.agent.execute_analytics_request",
+        return_value=backend_result,
+    ) as mock_execute:
+        response = process_request(request)
+
+    assert response.status == "success"
+    assert response.results == backend_result
+    assert "West" in response.answer
+    mock_execute.assert_called_once_with(
+        dataset_id=request.dataset_id,
+        plan=plan,
+    )
