@@ -1,0 +1,11 @@
+order_date,region,product_category,units_sold,revenue,profit
+2025-01-05,North,Electronics,4,1000,200
+2025-01-12,South,Furniture,2,600,120
+2025-02-04,East,Electronics,6,1800,360
+2025-02-15,West,Apparel,5,500,80
+2025-03-03,North,Apparel,3,300,60
+2025-03-17,South,Electronics,8,2400,480
+2025-04-06,East,Furniture,2,700,140
+2025-04-19,West,Electronics,1,350,70
+2025-05-08,North,Furniture,5,1250,250
+2025-05-21,South,Apparel,4,400,60

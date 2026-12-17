@@ -1,0 +1,115 @@
+/* ============================================================
+   MERIDIAN DESIGN TOKENS
+   A warm, scientific palette: parchment fields, terracotta
+   actions, orchid intelligence, sage confirmation, amber
+   measurement, coral caution. Two themes: Parchment (light,
+   default) and Graphite (dark — warm, never blue-black).
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* ---- Surfaces (Parchment theme) ---- */
+  --bg: #f5f1e8;            /* warm ivory field */
+  --bg-grid: rgba(42, 35, 32, 0.05);
+  --surface: #fdfbf5;       /* paper card */
+  --surface-2: #f0ebdf;     /* recessed panel */
+  --surface-3: #e7e1d2;     /* pressed / hover */
+  --border: #ddd5c3;        /* hairline */
+  --border-strong: #c9bfa8;
+
+  /* ---- Ink ---- */
+  --text: #2a2320;          /* deep warm charcoal */
+  --text-2: #5c5348;        /* secondary */
+  --text-3: #8a7f70;        /* tertiary / captions */
+  --text-inverse: #f5f1e8;
+
+  /* ---- Accents (semantic) ---- */
+  --accent: #bc4b26;        /* terracotta — primary action */
+  --accent-strong: #a03d1c;
+  --accent-soft: #f3ddd2;
+  --on-accent: #fdfbf5;
+
+  --ai: #8a56ad;            /* muted orchid — AI identity */
+  --ai-strong: #744696;
+  --ai-soft: #ece1f4;
+  --on-ai: #fdfbf5;
+
+  --positive: #5f7a52;      /* sage — success */
+  --positive-soft: #e2ead9;
+  --on-positive: #fdfbf5;
+
+  --measure: #c8901f;       /* amber — key metrics */
+  --measure-soft: #f6e9c9;
+
+  --caution: #c25b45;       /* coral — warnings */
+  --caution-soft: #f6ddd5;
+
+  --copper: #a8703f;        /* copper — secondary accent */
+  --copper-soft: #f0e2d1;
+
+  --focus-ring: #bc4b26;
+
+  /* ---- Elevation: soft, warm shadows ---- */
+  --shadow-1: 0 1px 2px rgba(66, 52, 40, 0.06), 0 2px 8px rgba(66, 52, 40, 0.05);
+  --shadow-2: 0 2px 6px rgba(66, 52, 40, 0.08), 0 10px 28px rgba(66, 52, 40, 0.1);
+  --shadow-3: 0 4px 10px rgba(66, 52, 40, 0.1), 0 20px 48px rgba(66, 52, 40, 0.16);
+
+  /* ---- Radii: instrument-like, mostly squared ---- */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* ---- Motion ---- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.5, 1);
+  --dur-fast: 140ms;
+  --dur-med: 260ms;
+  --dur-slow: 480ms;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg: #1b1613;            /* warm graphite */
+  --bg-grid: rgba(245, 241, 232, 0.045);
+  --surface: #241e1a;
+  --surface-2: #2c2521;
+  --surface-3: #362e28;
+  --border: #3c332c;
+  --border-strong: #55483e;
+
+  --text: #efe9dd;
+  --text-2: #b5a996;
+  --text-3: #837767;
+  --text-inverse: #241e1a;
+
+  --accent: #d96b41;
+  --accent-strong: #e57f57;
+  --accent-soft: #4a2c1e;
+  --on-accent: #1b1613;
+
+  --ai: #b48ad4;
+  --ai-strong: #c8a4e2;
+  --ai-soft: #3a2b45;
+  --on-ai: #1b1613;
+
+  --positive: #8fae7f;
+  --positive-soft: #2f3a2a;
+  --on-positive: #1b1613;
+
+  --measure: #e0b054;
+  --measure-soft: #46381f;
+
+  --caution: #e08570;
+  --caution-soft: #4d2a22;
+
+  --copper: #cf9261;
+  --copper-soft: #46331f;
+
+  --focus-ring: #e57f57;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.35);
+  --shadow-3: 0 4px 10px rgba(0, 0, 0, 0.4), 0 20px 48px rgba(0, 0, 0, 0.5);
+}

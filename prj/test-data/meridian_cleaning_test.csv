@@ -1,0 +1,7 @@
+region,product_category,units_sold,revenue
+ North ,Electronics,4,1000
+South,Furniture,2,600
+ North ,Electronics,4,1000
+East,Electronics,,1800
+West,Apparel,5,
+South,Apparel,3,450
