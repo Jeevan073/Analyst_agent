@@ -118,3 +118,51 @@ def list_datasets():
     finally:
         cursor.close()
         connection.close()
+
+
+def delete_dataset(dataset_id):
+    """Delete a dataset registry record and its dataset-scoped metadata."""
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute(
+            "SELECT * FROM datasets WHERE dataset_id = %s",
+            (dataset_id,)
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+
+        metadata = dict(zip(
+            [column[0] for column in cursor.description],
+            row
+        ))
+
+        # Remove dataset-scoped records while preserving chat history.
+        cursor.execute(
+            "DELETE FROM dataset_domains WHERE dataset_id = %s",
+            (dataset_id,)
+        )
+        cursor.execute(
+            "DELETE FROM cleaning_runs WHERE cleaned_id = %s OR source_dataset_id = %s",
+            (dataset_id, dataset_id)
+        )
+        cursor.execute(
+            "UPDATE sessions SET dataset_id = NULL WHERE dataset_id = %s",
+            (dataset_id,)
+        )
+        cursor.execute(
+            "DELETE FROM datasets WHERE dataset_id = %s",
+            (dataset_id,)
+        )
+        connection.commit()
+        return metadata
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
