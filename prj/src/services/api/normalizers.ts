@@ -20,6 +20,7 @@ function isGrouped(result: AnalyticsResponse): result is AnalyticsGroupedResult 
 
 function detectDateGranularity(labels: string[]): DateGranularity | undefined {
   if (labels.length === 0 || labels.some((label) => label === '—' || label === 'Unknown')) return undefined;
+  if (labels.every((label) => /^\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}$/.test(label))) return 'week';
   if (labels.every((label) => /^\d{4}-\d{2}-\d{2}$/.test(label))) return 'day';
   if (labels.every((label) => /^\d{4}-\d{2}$/.test(label))) return 'month';
   if (labels.every((label) => /^\d{4}Q[1-4]$/.test(label))) return 'quarter';
