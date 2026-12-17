@@ -33,6 +33,15 @@ DOMAIN_KEYWORDS = {
         "hospital", "doctor", "treatment", "blood",
         "clinical", "symptom", "prescription", "medical",
         "patient_id", "drug", "test", "health"
+    ],
+
+    "real_estate": [
+        "suburb", "address", "rooms", "bedroom", "bedroom2",
+        "bathroom", "property", "propertycount", "property_count",
+        "landsize", "land_size", "buildingarea", "building_area",
+        "yearbuilt", "year_built", "councilarea", "council_area",
+        "postcode", "regionname", "region_name", "seller",
+        "seller_g", "distance", "latitude", "longitude"
     ]
 }
 
