@@ -143,7 +143,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
             />
           ) : (
             <h4
-              className={`truncate font-display text-[16px] leading-snug text-text ${onTitleChange ? 'cursor-text' : ''}`}
+              className={`min-w-0 whitespace-normal break-words font-display text-[16px] leading-snug text-text line-clamp-2 ${onTitleChange ? 'cursor-text' : ''}`}
               title={onTitleChange ? 'Click to edit title' : undefined}
               onClick={onTitleChange ? () => setEditingTitle(true) : undefined}
             >
