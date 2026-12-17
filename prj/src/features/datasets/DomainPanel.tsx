@@ -145,6 +145,21 @@ export function DomainPanel({ datasetId, columns }: { datasetId: string; columns
                   </Button>
                 )}
               </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-text-3">
+                <span className="rounded-sm bg-surface-3 px-2 py-1">
+                  Evidence confidence: {Math.round(detection.confidence * 100)}%
+                </span>
+                {detection.is_ambiguous && (
+                  <Badge tone="warning">Ambiguous match</Badge>
+                )}
+              </div>
+              <p className="mt-2 text-[12px] text-text-2">{detection.reason}</p>
+              {detection.is_ambiguous && detection.runner_up_domain && (
+                <p className="mt-1 text-[12px] text-text-3">
+                  Competing domains: {detection.candidate_domain} and {detection.runner_up_domain}.
+                  Please assign the correct domain manually.
+                </p>
+              )}
               <div className="mt-3 space-y-1.5">
                 {DOMAINS.map((domain) => {
                   const score = detection.scores[domain] ?? 0;
