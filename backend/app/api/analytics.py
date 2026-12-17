@@ -68,7 +68,8 @@ def analyze_dataset(
             ],
             sort_by=request.sort_by,
             ascending=request.ascending,
-            limit=request.limit
+            limit=request.limit,
+            date_granularity=request.date_granularity
         )
 
         return {
