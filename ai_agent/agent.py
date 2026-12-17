@@ -243,13 +243,17 @@ def generate_profile_answer(profile, question: str | None = None) -> str:
     if any(term in question_text for term in ("numerical", "numeric", "categorical", "data types", "column types")):
         numeric_columns = []
         categorical_columns = []
+        identifier_columns = []
         other_columns = []
         for item in columns:
             if not isinstance(item, dict):
                 continue
             name = item.get("column_name", "Unknown")
             dtype = str(item.get("data_type", "")).lower()
-            if any(token in dtype for token in ("int", "float", "double", "decimal", "numeric")):
+            normalized_name = name.lower().replace(" ", "_")
+            if normalized_name == "id" or normalized_name.endswith("_id"):
+                identifier_columns.append(name)
+            elif any(token in dtype for token in ("int", "float", "double", "decimal", "numeric")):
                 numeric_columns.append(name)
             elif any(token in dtype for token in ("object", "str", "string", "category", "bool")):
                 categorical_columns.append(name)
@@ -259,6 +263,8 @@ def generate_profile_answer(profile, question: str | None = None) -> str:
             "Numerical columns: " + (", ".join(numeric_columns) or "None") +
             "\nCategorical columns: " + (", ".join(categorical_columns) or "None")
         )
+        if identifier_columns:
+            answer += "\nIdentifier columns (not analytical measures): " + ", ".join(identifier_columns)
         if other_columns:
             answer += "\nOther data types: " + ", ".join(other_columns)
         return answer
