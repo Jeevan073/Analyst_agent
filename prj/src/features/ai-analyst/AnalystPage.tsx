@@ -44,7 +44,6 @@ function buildSuggestions(
   const prompts = [
     'Give me an overview of this dataset.',
     'Are there any missing values or duplicate rows?',
-    'Which columns are numerical and which are categorical?',
   ];
   if (numeric) prompts.push(`What is the average, minimum and maximum of ${numeric}?`);
   if (numeric && categorical) {
@@ -61,6 +60,9 @@ function buildSuggestions(
     real_estate: 'Compare property measures across the available categories.',
   };
   if (domain && domainPrompt[domain] && categorical) prompts.push(domainPrompt[domain]!);
+  if (prompts.length < 6) {
+    prompts.push('Which columns are numerical and which are categorical?');
+  }
   return [...new Set(prompts)].slice(0, 6);
 }
 
@@ -261,6 +263,13 @@ export default function AnalystPage() {
                           toast('Conversation deleted.', 'success');
                         })
                         .catch((error) => toast(error instanceof Error ? error.message : 'Could not delete conversation.', 'error'));
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        event.currentTarget.click();
+                      }
                     }}
                     className="shrink-0 rounded px-1 text-text-3 hover:bg-caution-soft hover:text-caution"
                   >×</span>
