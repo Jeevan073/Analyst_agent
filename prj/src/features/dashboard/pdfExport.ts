@@ -24,6 +24,10 @@ const INK = [43, 36, 31] as const;
 const MUTED = [112, 103, 92] as const;
 const LINE = [224, 216, 204] as const;
 const ACCENT = [188, 75, 38] as const;
+const PDF_SURFACE = '#ffffff';
+const PDF_TEXT = '#403830';
+const PDF_MUTED = '#746b62';
+const PDF_GRID = '#e8e2da';
 
 function textLines(pdf: jsPDF, value: string, width: number, fontSize: number): string[] {
   pdf.setFontSize(fontSize);
@@ -52,6 +56,34 @@ function addHeader(pdf: jsPDF, draft: DashboardDraft, page: number) {
   return metaY + 12;
 }
 
+function applyPdfChartTheme(value: unknown, parentKey = ''): unknown {
+  if (Array.isArray(value)) return value.map((item) => applyPdfChartTheme(item, parentKey));
+  if (!value || typeof value !== 'object') return value;
+
+  const source = value as Record<string, unknown>;
+  const themed: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(source)) {
+    themed[key] = applyPdfChartTheme(child, key);
+  }
+
+  if (parentKey === 'axisLabel' || parentKey === 'textStyle' || parentKey === 'axisName' || parentKey === 'nameTextStyle') {
+    themed.color = PDF_TEXT;
+  }
+  if (parentKey === 'axisLine' || parentKey === 'axisTick' || parentKey === 'splitLine') {
+    const lineStyle = (themed.lineStyle && typeof themed.lineStyle === 'object')
+      ? { ...(themed.lineStyle as Record<string, unknown>), color: PDF_GRID }
+      : { color: PDF_GRID };
+    themed.lineStyle = lineStyle;
+  }
+  if (parentKey === 'legend') {
+    const textStyle = (themed.textStyle && typeof themed.textStyle === 'object')
+      ? { ...(themed.textStyle as Record<string, unknown>), color: PDF_TEXT }
+      : { color: PDF_TEXT };
+    themed.textStyle = textStyle;
+  }
+  return themed;
+}
+
 async function renderChartPng(card: DashboardCard): Promise<string | null> {
   const payload = getChartPayload(card.chart?.payloadKey) ?? card.chart;
   if (!payload) return null;
@@ -60,7 +92,7 @@ async function renderChartPng(card: DashboardCard): Promise<string | null> {
   const width = 1000;
   const height = 620;
   const host = document.createElement('div');
-  host.style.cssText = `position:fixed;left:-12000px;top:0;width:${width}px;height:${height}px;background:#211c17;`;
+  host.style.cssText = `position:fixed;left:-12000px;top:0;width:${width}px;height:${height}px;background:${PDF_SURFACE};`;
   document.body.appendChild(host);
   let chart: echarts.ECharts | null = null;
   try {
@@ -71,7 +103,7 @@ async function renderChartPng(card: DashboardCard): Promise<string | null> {
       ...option,
     }, true);
     chart.resize({ width, height, animation: { duration: 0 } });
-    return chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#211c17' });
+    return chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: PDF_SURFACE });
   } finally {
     chart?.dispose();
     host.remove();
@@ -105,7 +137,7 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
   };
 
   const addCardFrame = (x: number, y: number, width: number, height: number, title: string) => {
-    pdf.setFillColor(250, 248, 243);
+    pdf.setFillColor(255, 255, 255);
     pdf.setDrawColor(...LINE);
     pdf.roundedRect(x, y, width, height, 2.5, 2.5, 'FD');
     pdf.setFillColor(...ACCENT);
@@ -172,7 +204,7 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
     const chartData = getChartPayload(card.chart?.payloadKey) ?? card.chart;
     const titleLines = textLines(pdf, card.title, width - 12, 10).slice(0, 2);
     const chartHeight = width * 0.62;
-    const height = 17 + (titleLines.length - 1) * 4.5 + chartHeight + 8;
+    const chartTop = 19 + (titleLines.length - 1) * 4.5;\n    const height = chartTop + chartHeight + 8;
     ensureSpace(height);
     const top = cursorY;
     addCardFrame(x, top, width, height, card.title);
@@ -180,11 +212,11 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
       pdf.setFont('helvetica', 'italic');
       pdf.setFontSize(9);
       pdf.setTextColor(...MUTED);
-      pdf.text('Chart data is not available in this browser session.', x + 7, top + 24);
+      pdf.text('Chart data is not available in this browser session.', x + 7, top + chartTop + 8);
     } else {
       const png = await renderChartPng(card);
       if (png) {
-        pdf.addImage(png, 'PNG', x + 5, top + 17, width - 10, chartHeight, undefined, 'FAST');
+        pdf.addImage(png, 'PNG', x + 5, top + chartTop, width - 10, chartHeight, undefined, 'FAST');
       }
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(7);
