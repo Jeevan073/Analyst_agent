@@ -153,6 +153,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
               {result.meta.operation ?? ''}
               {result.meta.column ? `(${result.meta.column})` : ''}
               {result.meta.groupBy ? ` by ${result.meta.groupBy}` : ''}
+              {result.meta.dateGranularity ? ` (${result.meta.dateGranularity === 'day' ? 'daily' : `${result.meta.dateGranularity}ly`})` : ''}
             </span>
             {result.meta.filteredRows !== undefined && (
               <span className="mono-readout">· {result.meta.filteredRows.toLocaleString('en-US')} rows scanned</span>
