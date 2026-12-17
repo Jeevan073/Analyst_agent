@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from ai_agent.contracts import (
     AgentRequest,
     AnalysisPlan,
+    Intent,
 )
 
 from ai_agent.llm_client import generate_response
@@ -336,6 +337,19 @@ def create_analysis_plan(
     Pydantic validates the plan.
     The analytics backend performs calculations.
     """
+
+    # Route deterministic dataset-quality questions directly to profiling.
+    # These questions need factual profile metadata, not LLM interpretation
+    # or a knowledge-base lookup.
+    question = request.question.lower()
+    profile_phrases = (
+        "missing value", "missing values", "null value", "null values",
+        "duplicate row", "duplicate rows", "duplicate record",
+        "data quality", "dataset profile", "profile the dataset",
+        "dataset overview", "column types", "data types",
+    )
+    if any(phrase in question for phrase in profile_phrases):
+        return AnalysisPlan(intent=Intent.PROFILE)
 
     # Extract available dataset columns
     columns: list[str] = []
