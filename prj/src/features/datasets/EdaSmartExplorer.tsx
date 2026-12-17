@@ -11,11 +11,18 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
   const nums = data.numeric_summary.map(item => item.column);
   const cats = data.categorical_summary.filter(item => !data.date_columns.includes(item.column)).map(item => item.column);
   const dates = data.date_columns ?? [];
-  const [mode, setMode] = useState<Mode>(dates.length && nums.length ? 'line' : cats.length && nums.length ? 'groupedBar' : nums.length > 1 ? 'scatter' : cats.length ? 'bar' : 'histogram');
+  const timeOfDayColumns = cats.filter(column => {
+    const normalized = column.toLowerCase().replace(/[^a-z]/g, '');
+    if (!['timeofday', 'daypart', 'periodofday'].includes(normalized)) return false;
+    const values = data.categorical_summary.find(item => item.column === column)?.top_values.map(item => item.value.toLowerCase()) ?? [];
+    return ['morning', 'afternoon', 'evening', 'night'].filter(value => values.includes(value)).length >= 2;
+  });
+  const [mode, setMode] = useState<Mode>(dates.length && nums.length ? 'line' : timeOfDayColumns.length && nums.length ? 'line' : cats.length && nums.length ? 'groupedBar' : nums.length > 1 ? 'scatter' : cats.length ? 'bar' : 'histogram');
   const [x, setX] = useState(nums[0] ?? '');
   const [y, setY] = useState(nums[1] ?? nums[0] ?? '');
   const [cat, setCat] = useState(cats[0] ?? '');
   const [date, setDate] = useState(dates[0] ?? '');
+  const [timeOfDayColumn, setTimeOfDayColumn] = useState(timeOfDayColumns[0] ?? '');
   const [aggregate, setAggregate] = useState<Aggregate>('mean');
 
   const summary = data.numeric_summary.find(item => item.column === x);
@@ -23,12 +30,15 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
   const category = data.categorical_summary.find(item => item.column === cat);
   const dateSeries = data.date_numeric_series?.find(item => item.date_column === date && item.value_column === x);
   const grouped = data.grouped_comparisons?.find(item => item.category_column === cat && item.value_column === x);
+  const timeOfDayGrouped = data.grouped_comparisons?.find(item => item.category_column === timeOfDayColumn && item.value_column === x);
+  const timeOfDayOrder = ['morning', 'afternoon', 'evening', 'night'];
+  const timeOfDayGroups = [...(timeOfDayGrouped?.groups ?? [])].sort((a, b) => timeOfDayOrder.indexOf(a.category.toLowerCase()) - timeOfDayOrder.indexOf(b.category.toLowerCase()));
 
   const modes: Mode[] = [
     ...(nums.length ? ['histogram', 'boxplot'] as Mode[] : []),
     ...(cats.length ? ['bar', 'donut'] as Mode[] : []),
     ...(nums.length > 1 ? ['scatter', 'heatmap'] as Mode[] : []),
-    ...(dates.length && nums.length ? ['line', 'area'] as Mode[] : []),
+    ...(dates.length && nums.length || timeOfDayColumns.length && nums.length ? ['line', 'area'] as Mode[] : []),
     ...(cats.length && nums.length ? ['groupedBar', 'categoryBox'] as Mode[] : []),
   ];
 
@@ -71,12 +81,15 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
       });
       return { tooltip: { position: 'top' }, grid: { left: 100, bottom: 90 }, xAxis: { type: 'category', data: columns, axisLabel: { color: theme.text2, rotate: 35 } }, yAxis: { type: 'category', data: columns, axisLabel: { color: theme.text2 } }, visualMap: { min: -1, max: 1, calculable: true, orient: 'horizontal', bottom: 0 }, series: [{ type: 'heatmap', data: points }] };
     }
-    if ((mode === 'line' || mode === 'area') && dateSeries) {
+    if ((mode === 'line' || mode === 'area') && (dateSeries || timeOfDayGroups.length)) {
+      const trendLabels = dateSeries ? dateSeries.points.map(point => point.period.slice(0, 10)) : timeOfDayGroups.map(group => group.category);
+      const trendValues = dateSeries ? dateSeries.points.map(point => point[aggregate]) : timeOfDayGroups.map(group => group[aggregate]);
+      const trendInterval = dateSeries?.interval ?? 'time of day';
       return {
         tooltip: { trigger: 'axis' }, grid: { left: 55, right: 25, top: 25, bottom: 65, containLabel: true },
-        xAxis: { type: 'category', boundaryGap: false, data: dateSeries.points.map(point => point.period.slice(0, 10)), name: dateSeries.interval, axisLabel: { color: theme.text3, rotate: 25 } },
+        xAxis: { type: 'category', boundaryGap: false, data: trendLabels, name: trendInterval, axisLabel: { color: theme.text3, rotate: dateSeries ? 25 : 0 } },
         yAxis: { type: 'value', name: aggregate === 'count' ? 'Records' : x + ' (' + aggregate + ')', ...axis },
-        series: [{ type: 'line', smooth: true, data: dateSeries.points.map(point => point[aggregate]), showSymbol: dateSeries.points.length < 40, areaStyle: mode === 'area' ? { opacity: 0.22 } : undefined, itemStyle: { color: theme.accent } }],
+        series: [{ type: 'line', smooth: true, data: trendValues, showSymbol: trendValues.length < 40, areaStyle: mode === 'area' ? { opacity: 0.22 } : undefined, itemStyle: { color: theme.accent } }],
       };
     }
     if (mode === 'groupedBar' && grouped) {
@@ -100,7 +113,7 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
 
   if (!modes.length) return null;
   const cls = 'mt-1 w-full rounded border border-border bg-surface-2 px-3 py-2 text-sm text-text';
-  const recommendation = dates.length && nums.length ? 'Line or area: compare a numeric measure over time.' : cats.length && nums.length ? 'Grouped bar or box plot: compare a numeric measure across categories.' : nums.length > 1 ? 'Scatter or correlation heatmap: inspect relationships between numeric measures.' : cats.length ? 'Bar or donut: compare category frequencies.' : 'Histogram or box plot: inspect a numeric distribution.';
+  const recommendation = dates.length && nums.length ? 'Line or area: compare a numeric measure over calendar time.' : timeOfDayColumns.length && nums.length ? 'Line or area: compare a numeric measure across Morning → Afternoon → Evening → Night.' : cats.length && nums.length ? 'Grouped bar or box plot: compare a numeric measure across categories.' : nums.length > 1 ? 'Scatter or correlation heatmap: inspect relationships between numeric measures.' : cats.length ? 'Bar or donut: compare category frequencies.' : 'Histogram or box plot: inspect a numeric distribution.';
 
   return <Card instrument>
     <CardHeader title="Smart visualization explorer" subtitle="Chart options adapt to the selected dataset and column types." />
@@ -125,8 +138,11 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
         {['bar', 'donut', 'groupedBar', 'categoryBox'].includes(mode) && <label className="text-xs text-text-2">Category column
           <select className={cls} value={cat} onChange={event => setCat(event.target.value)}>{cats.map(value => <option key={value}>{value}</option>)}</select>
         </label>}
-        {['line', 'area'].includes(mode) && <label className="text-xs text-text-2">Date column
+        {['line', 'area'].includes(mode) && dates.length > 0 && <label className="text-xs text-text-2">Date column
           <select className={cls} value={date} onChange={event => setDate(event.target.value)}>{dates.map(value => <option key={value}>{value}</option>)}</select>
+        </label>}
+        {['line', 'area'].includes(mode) && dates.length === 0 && timeOfDayColumns.length > 0 && <label className="text-xs text-text-2">Time-of-day column
+          <select className={cls} value={timeOfDayColumn} onChange={event => setTimeOfDayColumn(event.target.value)}>{timeOfDayColumns.map(value => <option key={value}>{value}</option>)}</select>
         </label>}
         {['line', 'area', 'groupedBar'].includes(mode) && <label className="text-xs text-text-2">Aggregation
           <select className={cls} value={aggregate} onChange={event => setAggregate(event.target.value as Aggregate)}>
@@ -137,7 +153,7 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
           <select className={cls} value={bins} onChange={event => onBinsChange(Number(event.target.value))}>{[5, 10, 15, 20, 30, 40, 50].map(value => <option key={value}>{value}</option>)}</select>
         </label>}
       </div>
-      {(mode === 'line' || mode === 'area') && !dateSeries && <p className="mt-3 text-xs text-text-3">No usable date-and-number series was found for this selection.</p>}
+      {(mode === 'line' || mode === 'area') && !dateSeries && !timeOfDayGroups.length && <p className="mt-3 text-xs text-text-3">No usable date or time-of-day series was found for this selection.</p>}
       {(['groupedBar', 'categoryBox'].includes(mode)) && !grouped && <p className="mt-3 text-xs text-text-3">No category-and-number groups are available for this selection.</p>}
       <EChart option={option} height={360} ariaLabel={mode + ' chart'} />
       <p className="mt-2 text-xs text-text-3">
@@ -145,7 +161,7 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
           mode === 'heatmap' ? 'Pearson correlation for up to 12 numeric columns. Diagonal values are 1.' :
           mode === 'bar' || mode === 'donut' ? 'Actual frequency counts for the most common category values.' :
           mode === 'boxplot' ? 'Five-number summary: minimum, Q1, median, Q3 and maximum.' :
-          mode === 'line' || mode === 'area' ? 'Actual values aggregated by ' + (dateSeries?.interval ?? 'date interval') + '; choose count, sum, average, median, minimum or maximum.' :
+          mode === 'line' || mode === 'area' ? dateSeries ? 'Actual values aggregated by ' + dateSeries.interval + '; choose count, sum, average, median, minimum or maximum.' : 'Actual values aggregated in Morning → Afternoon → Evening → Night order; choose count, sum, average, median, minimum or maximum.' :
           mode === 'groupedBar' ? 'Actual numeric aggregates for the most frequent categories; choose count, sum, average, median, minimum or maximum.' :
           mode === 'categoryBox' ? 'Five-number summaries calculated separately for each category.' :
           'Actual frequency distribution of the selected numeric column.'}
