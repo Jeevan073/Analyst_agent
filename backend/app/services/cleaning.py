@@ -8,7 +8,7 @@ import pandas as pd
 
 from app.services.profiling import load_dataset
 from app.storage.database import get_connection
-from app.storage.dataset_registry import register_dataset
+from app.storage.dataset_registry import register_dataset, delete_dataset
 
 
 def initialize_cleaning_table():
@@ -211,41 +211,49 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids, original_fi
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
     }
 
+    # Register the cleaned dataset and its lineage as one logical operation.
+    # These writes use separate connections, so compensate explicitly if the
+    # cleaning-history insert fails after the dataset registry insert commits.
+    registered = False
     try:
         register_dataset(cleaned_metadata)
+        registered = True
+
+        connection = get_connection()
+        cursor = connection.cursor()
+        try:
+            cursor.execute("""
+                INSERT INTO cleaning_runs (
+                    cleaned_id,
+                    source_dataset_id,
+                    file_path,
+                    approved_proposals
+                )
+                VALUES (%s, %s, %s, %s)
+            """, (
+                cleaned_id,
+                dataset_id,
+                str(output_path),
+                json.dumps(changes)
+            ))
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            cursor.close()
+            connection.close()
+
     except Exception:
+        # Best-effort compensation: never leave a partially registered
+        # cleaned dataset or generated file after a failed cleaning run.
+        if registered:
+            try:
+                delete_dataset(cleaned_id)
+            except Exception:
+                pass
         output_path.unlink(missing_ok=True)
         raise
-
-    # Save cleaning run metadata in PostgreSQL
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    try:
-        cursor.execute("""
-            INSERT INTO cleaning_runs (
-                cleaned_id,
-                source_dataset_id,
-                file_path,
-                approved_proposals
-            )
-            VALUES (%s, %s, %s, %s)
-        """, (
-            cleaned_id,
-            dataset_id,
-            str(output_path),
-            json.dumps(changes)
-        ))
-
-        connection.commit()
-
-    except Exception:
-        connection.rollback()
-        raise
-
-    finally:
-        cursor.close()
-        connection.close()
 
     return {
         "cleaned_id": cleaned_id,
