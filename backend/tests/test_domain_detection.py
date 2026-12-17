@@ -65,6 +65,18 @@ def test_detect_medical_domain():
     assert result["scores"]["medical"] > 0
 
 
+def test_detect_real_estate_domain():
+    result = detect_domain([
+        "Suburb", "Address", "Rooms", "Type", "Price", "Bedroom2",
+        "Bathroom", "Landsize", "BuildingArea", "YearBuilt",
+        "CouncilArea", "Postcode", "Regionname", "Propertycount",
+    ])
+
+    assert result["suggested_domain"] == "real_estate"
+    assert result["scores"]["real_estate"] > result["scores"]["sales"]
+    assert "Landsize" in result["matched_columns"]["real_estate"]
+
+
 def test_detect_unknown_domain():
     result = detect_domain([
         "RandomColumn",
