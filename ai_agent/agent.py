@@ -257,10 +257,10 @@ def generate_profile_answer(profile, question: str | None = None) -> str:
                 other_columns.append(f"{name} ({dtype or 'unknown type'})")
         answer = (
             "Numerical columns: " + (", ".join(numeric_columns) or "None") +
-            "\\nCategorical columns: " + (", ".join(categorical_columns) or "None")
+            "\nCategorical columns: " + (", ".join(categorical_columns) or "None")
         )
         if other_columns:
-            answer += "\\nOther data types: " + ", ".join(other_columns)
+            answer += "\nOther data types: " + ", ".join(other_columns)
         return answer
 
     statistic_terms = ("minimum", "maximum", "average", "mean", "min", "max")
@@ -296,7 +296,7 @@ def generate_profile_answer(profile, question: str | None = None) -> str:
                 if value is not None:
                     lines.append(f"{label.title()} {name}: {_format_value(value)}")
             if lines:
-                return "\\n".join(lines)
+                return "\n".join(lines)
             return f"Minimum, maximum and average statistics are unavailable for {name}."
 
     if any(term in question_text for term in ("missing", "null", "blank", "empty value")):
