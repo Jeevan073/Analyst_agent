@@ -452,3 +452,38 @@ def test_planner_uses_columns_from_an_unfamiliar_enterprise_dataset():
 
     assert plan.column == "delivery_duration"
     assert plan.group_by == "traffic_condition"
+
+
+
+@pytest.mark.parametrize(
+    ("question", "expected_group"),
+    [
+        ("Average delivery time by traffic level.", "Traffic_Level"),
+        ("Compare average delivery time across time of day.", "Time_of_Day"),
+    ],
+)
+def test_planner_routes_grouped_delivery_statistics_to_aggregate(
+    question,
+    expected_group,
+):
+    request = AgentRequest(
+        question=question,
+        dataset_id="zomato_001",
+        domain=Domain.ENTERPRISE,
+        dataset_profile=DatasetProfile(
+            dataset_id="zomato_001",
+            columns=[
+                DatasetColumn(name="Distance_km", data_type="float64"),
+                DatasetColumn(name="Traffic_Level", data_type="object"),
+                DatasetColumn(name="Time_of_Day", data_type="object"),
+                DatasetColumn(name="Delivery_Time_min", data_type="int64"),
+            ],
+        ),
+    )
+
+    plan = create_analysis_plan(request)
+
+    assert plan.intent.value == "aggregate"
+    assert plan.operation.value == "mean"
+    assert plan.column == "Delivery_Time_min"
+    assert plan.group_by == expected_group
