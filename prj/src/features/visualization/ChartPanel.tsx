@@ -115,11 +115,12 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
       }),
     [result],
   );
+  const insights = useMemo(() => buildChartInsights(result), [result]);
 
   return (
     <section
       aria-label={`Chart: ${effectiveTitle}`}
-      className="rounded-lg border border-border bg-surface shadow-1"
+      className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-1"
     >
       {/* Header: title + provenance */}
       <header className="flex items-start justify-between gap-3 px-4 pt-3.5">
@@ -238,8 +239,20 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
         </p>
       )}
 
+      {/* Data-derived insight strip */}
+      {!showTable && result.kind === 'series' && insights.length > 0 && (
+        <div className="mx-4 mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Chart insights">
+          {insights.map((insight) => (
+            <div key={insight.label} className="min-w-0 rounded-md border border-border/80 bg-surface-2/60 px-3 py-2">
+              <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-text-3">{insight.label}</p>
+              <p className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-text" title={insight.value}>{insight.value}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Body */}
-      <div className="px-3 pb-3 pt-2">
+      <div className="min-w-0 px-3 pb-4 pt-2">
         {result.kind === 'scalar' ? (
           <ScalarReadout result={result} />
         ) : showTable || activeChartType === 'table' ? (
@@ -247,7 +260,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
         ) : (
           <EChart
             option={option}
-            height={compact ? 260 : 340}
+            height={compact ? 300 : 420}
             ariaLabel={`${CHART_LABELS[activeChartType]} chart of ${effectiveTitle}`}
           />
         )}
@@ -287,4 +300,32 @@ function safeListDashboards(): DashboardDraft[] {
   } catch {
     return [];
   }
+}
+
+
+interface ChartInsight {
+  label: string;
+  value: string;
+}
+
+function buildChartInsights(result: NormalizedResult): ChartInsight[] {
+  if (result.kind !== 'series' || result.labels.length === 0 || result.series.length === 0) return [];
+  const primary = result.series[0];
+  const points = result.labels
+    .map((label, index) => ({ label, value: primary.values[index] }))
+    .filter((point): point is { label: string; value: number } =>
+      typeof point.value === 'number' && Number.isFinite(point.value),
+    );
+  if (points.length === 0) return [];
+
+  const highest = points.reduce((best, point) => point.value > best.value ? point : best);
+  const lowest = points.reduce((best, point) => point.value < best.value ? point : best);
+  const format = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const insights: ChartInsight[] = [
+    { label: 'Highest', value: highest.label + ' · ' + format(highest.value) },
+  ];
+  if (points.length > 1 && lowest.label !== highest.label) {
+    insights.push({ label: 'Lowest', value: lowest.label + ' · ' + format(lowest.value) });
+  }
+  return insights;
 }
