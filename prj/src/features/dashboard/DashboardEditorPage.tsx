@@ -484,7 +484,7 @@ function ChartCardBody({ card, onMissingPayload }: { card: DashboardCard; onMiss
         {payload.result.meta.source === 'demo' ? <DemoBadge /> : <Badge tone="positive">Live</Badge>}
         <Badge>{CHART_LABELS[payload.chartType as keyof typeof CHART_LABELS] ?? payload.chartType}</Badge>
       </div>
-      <div className="min-h-0 min-w-0 flex-1">
+      <div className="min-h-[260px] min-w-0 flex-1 overflow-hidden rounded-md">
         <EChart option={option} height={chartHeight} ariaLabel={`${card.title} chart`} />
       </div>
     </div>
