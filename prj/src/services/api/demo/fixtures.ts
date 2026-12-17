@@ -132,6 +132,11 @@ export const DEMO_DOMAIN_GET: DomainGetResponse = {
 export const DEMO_DOMAIN_DETECT: DomainDetectResponse = {
   dataset_id: 'demo_ds_retail',
   suggested_domain: 'sales',
+  candidate_domain: 'sales',
+  confidence: 0.86,
+  is_ambiguous: false,
+  runner_up_domain: 'finance',
+  reason: 'Sales-related columns such as revenue, units sold, region and product category provide the strongest match.',
   detection_method: 'automatic',
   scores: { sales: 6, finance: 1, enterprise: 0, medical: 0 },
   matched_columns: {
