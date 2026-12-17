@@ -275,7 +275,7 @@ function DashboardCardView({
           <button
             onClick={() => setEditingTitle(true)}
             title="Click to edit card title"
-            className="min-w-0 truncate text-left text-[13.5px] font-medium text-text hover:text-accent"
+            className="min-w-0 flex-1 whitespace-normal break-words text-left text-[13.5px] font-medium leading-snug text-text hover:text-accent line-clamp-2"
           >
             {card.title}
           </button>
@@ -476,7 +476,7 @@ function ChartCardBody({ card, onMissingPayload }: { card: DashboardCard; onMiss
     );
   }
 
-  const chartHeight = card.size === 'sm' ? 230 : card.size === 'md' ? 320 : card.size === 'wide' ? 340 : 380;
+  const chartHeight = card.size === 'sm' ? 270 : card.size === 'md' ? 340 : card.size === 'wide' ? 360 : 400;
 
   return (
     <div className="flex h-full min-h-56 min-w-0 flex-col">
