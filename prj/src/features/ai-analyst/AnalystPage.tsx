@@ -75,7 +75,8 @@ function buildSuggestions(
     if (name.some((token) => ['amount', 'value', 'revenue', 'sales', 'profit', 'price', 'cost', 'salary', 'income', 'total', 'balance'].includes(token))) score += 35;
     if (name.some((token) => ['duration', 'time', 'score', 'rating', 'rate', 'percentage', 'percent', 'quantity', 'volume', 'count', 'weight'].includes(token))) score += 25;
     if (name.some((token) => ['distance', 'experience', 'age', 'year', 'latitude', 'longitude', 'id', 'index'].includes(token))) score -= 15;
-    if (name.some((token) => ['target', 'outcome', 'result', 'performance'].includes(token))) score += 15;
+    if (name.some((token) => ['target', 'outcome', 'result', 'performance', 'delivery', 'response', 'completion', 'elapsed', 'turnaround'].includes(token))) score += 15;
+    if (name.some((token) => ['preparation', 'setup', 'input', 'initial', 'planned'].includes(token))) score -= 5;
     const cardinality = profile.profile.total_rows
       ? column.unique_values / profile.profile.total_rows
       : 0;
