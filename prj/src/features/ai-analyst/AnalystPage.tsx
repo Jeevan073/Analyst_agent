@@ -3,8 +3,8 @@
  * Uses the verified POST /api/agent/analyze endpoint plus the sessions API
  * for history. In Demo Mode, canned fixtures are used and always labeled.
  *
- * The agent supports 'aggregate' and 'profile' intents. Unsupported intents
- * (trend/compare/chart/clean) surface the backend's honest error message.
+ * The agent supports aggregate, grouped trend, category comparison and profile
+ * analysis. Unsupported chart-generation and cleaning intents remain explicit.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -236,7 +236,7 @@ export default function AnalystPage() {
               <Link to="/datasets" className="underline">upload one</Link>
             </Badge>
           )}
-          <Badge tone="ai">Agent: aggregate & profile analysis</Badge>
+          <Badge tone="ai">Agent: analytics, trends, comparisons & profile</Badge>
         </div>
 
         {/* Messages */}
