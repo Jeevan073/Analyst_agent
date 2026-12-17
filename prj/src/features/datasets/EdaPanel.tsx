@@ -1,20 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { EChartsCoreOption } from 'echarts/core';
 import { fetchEda } from '@/services/api/datasets';
 import { Card, CardBody, CardHeader } from '@/components/common/Card';
 import { Badge } from '@/components/common/Badge';
 import { ErrorState, EmptyState } from '@/components/common/states';
 import { OrbitalLoader } from '@/components/scientific/OrbitalLoader';
 import { formatNumber } from '@/utils/format';
-import { EChart, chartTheme } from '@/features/visualization/EChart';
 import { EdaSmartExplorer } from './EdaSmartExplorer';
 
-type ViewMode = 'histogram' | 'boxplot';
-
 export function EdaPanel({ datasetId }: { datasetId: string }) {
-  const [selectedColumn, setSelectedColumn] = useState('');
-  const [viewMode, setViewMode] = useState<ViewMode>('histogram');
   const [bins, setBins] = useState(20);
 
   const query = useQuery({
@@ -24,84 +18,6 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
   });
 
   const data = query.data;
-  const activeColumn = selectedColumn && data?.numeric_summary.some((item) => item.column === selectedColumn)
-    ? selectedColumn
-    : data?.numeric_summary[0]?.column ?? '';
-
-  const summary = data?.numeric_summary.find((item) => item.column === activeColumn);
-  const distribution = data?.distributions[activeColumn];
-
-  const chartOption = useMemo<EChartsCoreOption>(() => {
-    const theme = chartTheme();
-    const axis = {
-      axisLine: { lineStyle: { color: theme.border } },
-      axisLabel: { color: theme.text3, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
-    };
-    if (viewMode === 'histogram' && distribution) {
-      return {
-        grid: { left: 18, right: 18, top: 24, bottom: 42, containLabel: true },
-        tooltip: {
-          trigger: 'axis',
-          backgroundColor: theme.surface,
-          borderColor: theme.border,
-          textStyle: { color: theme.text, fontFamily: 'IBM Plex Mono, monospace', fontSize: 11 },
-          formatter: (items: unknown) => {
-            const item = Array.isArray(items) ? items[0] as { dataIndex: number; value: number } : null;
-            if (!item) return '';
-            const bin = distribution.bins[item.dataIndex];
-            return `${formatNumber(bin.from ?? 0)} – ${formatNumber(bin.to ?? 0)}<br/>${formatNumber(bin.count)} records`;
-          },
-        },
-        xAxis: {
-          type: 'category',
-          data: distribution.bins.map((bin) => bin.from === null ? '—' : formatNumber(bin.from)),
-          name: activeColumn,
-          nameLocation: 'middle',
-          nameGap: 28,
-          ...axis,
-        },
-        yAxis: {
-          type: 'value',
-          name: 'Records',
-          nameTextStyle: { color: theme.text3, fontSize: 10 },
-          axisLabel: { color: theme.text3, fontSize: 10 },
-          splitLine: { lineStyle: { color: theme.border, opacity: 0.55 } },
-        },
-        series: [{
-          type: 'bar',
-          data: distribution.bins.map((bin) => bin.count),
-          barMaxWidth: 42,
-          itemStyle: { color: theme.accent, borderRadius: [4, 4, 0, 0] },
-          emphasis: { itemStyle: { color: theme.measure } },
-        }],
-      };
-    }
-    if (summary) {
-      return {
-        grid: { left: 22, right: 22, top: 24, bottom: 36, containLabel: true },
-        tooltip: {
-          trigger: 'item',
-          backgroundColor: theme.surface,
-          borderColor: theme.border,
-          textStyle: { color: theme.text, fontSize: 11 },
-          formatter: () => `Min: ${formatNumber(summary.min ?? 0)}<br/>Q1: ${formatNumber(summary.q1 ?? 0)}<br/>Median: ${formatNumber(summary.median ?? 0)}<br/>Q3: ${formatNumber(summary.q3 ?? 0)}<br/>Max: ${formatNumber(summary.max ?? 0)}`,
-        },
-        xAxis: { type: 'category', data: [activeColumn], ...axis },
-        yAxis: {
-          type: 'value',
-          axisLabel: { color: theme.text3, fontSize: 10 },
-          splitLine: { lineStyle: { color: theme.border, opacity: 0.55 } },
-        },
-        series: [{
-          type: 'boxplot',
-          data: [[summary.min, summary.q1, summary.median, summary.q3, summary.max]],
-          itemStyle: { color: theme.surface, borderColor: theme.accent, borderWidth: 2 },
-          emphasis: { itemStyle: { borderColor: theme.measure } },
-        }],
-      };
-    }
-    return {};
-  }, [activeColumn, distribution, summary, viewMode]);
 
   if (query.isLoading) {
     return <Card><CardBody className="flex items-center justify-center py-12">
