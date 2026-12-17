@@ -15,6 +15,7 @@ SUPPORTED_DOMAINS = {
     "healthcare",
     "education",
     "hr_workforce",
+    "enterprise",
 }
 
 
