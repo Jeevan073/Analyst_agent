@@ -25,7 +25,12 @@ DOMAIN_KEYWORDS = {
         "employee", "department", "organization", "project",
         "manager", "team", "performance", "attendance",
         "designation", "branch", "resource", "workforce",
-        "employee_id", "staff", "division", "role"
+        "employee_id", "staff", "division", "role",
+        # Delivery and logistics operations (e.g. food-delivery datasets).
+        "delivery", "delivery_time", "delivery_time_min", "courier",
+        "courier_experience", "courier_experience_yrs", "traffic",
+        "traffic_level", "weather", "vehicle", "vehicle_type",
+        "distance", "distance_km", "fleet", "route", "time_of_day"
     ],
 
     "medical": [
