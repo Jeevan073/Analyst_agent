@@ -54,7 +54,7 @@ export function compatibleCharts(result: NormalizedResult): ChartType[] {
 
   if (context.labelCount > 0) {
     fits.push('bar', 'column', 'treemap');
-    if (context.labelCount >= 4) fits.push('hbar');
+    if (context.labelCount >= 3) fits.push('hbar');
     if (context.isTimeSeries) fits.push('line', 'area');
     if (context.isPartOfWhole && context.labelCount <= 8 && !context.isTimeSeries) {
       fits.push('pie', 'doughnut', 'funnel');
