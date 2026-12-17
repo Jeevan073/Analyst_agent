@@ -112,7 +112,12 @@ def test_apply_cleaning_success(tmp_path, monkeypatch):
     with patch(
         "app.services.cleaning.get_connection",
         return_value=connection
-    ):
+    ), patch(
+        "app.services.cleaning.get_saved_domain",
+        return_value={"domain": "enterprise", "detection_method": "automatic"}
+    ), patch(
+        "app.services.cleaning.save_domain"
+    ) as mock_save_domain:
         result = cleaning.apply_cleaning(
             dataset_id="dataset_test",
             file_path="dummy.csv",
@@ -120,7 +125,10 @@ def test_apply_cleaning_success(tmp_path, monkeypatch):
             approved_ids=["fill_missing:Sales"]
         )
 
-    # Check returned metadata.
+    # Check returned metadata and inherited domain.
+    mock_save_domain.assert_called_once_with(
+        result["cleaned_id"], "enterprise", "inherited"
+    )
     assert result["source_dataset_id"] == "dataset_test"
     assert result["file_format"] == "csv"
     assert result["original_rows"] == 3
