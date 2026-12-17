@@ -67,6 +67,11 @@ def assign_dataset_domain(
         return {
             "dataset_id": dataset_id,
             "suggested_domain": suggested_domain,
+            "candidate_domain": result["candidate_domain"],
+            "confidence": result["confidence"],
+            "is_ambiguous": result["is_ambiguous"],
+            "runner_up_domain": result["runner_up_domain"],
+            "reason": result["reason"],
             "detection_method": "automatic",
             "scores": result["scores"],
             "matched_columns": result["matched_columns"]
