@@ -1,5 +1,6 @@
 /**
  * Dataset API — verified endpoints only.
+ * GET  /api/datasets
  * POST /api/datasets/upload
  * GET  /api/datasets/{id}/profile
  * POST /api/datasets/{id}/domain          (auto detect or manual assign)
@@ -11,6 +12,7 @@
 import type {
   CleaningApplyResponse,
   CleaningProposalsResponse,
+  DatasetListResponse,
   Domain,
   DomainAssignResponse,
   DomainDetectResponse,
@@ -19,6 +21,10 @@ import type {
   UploadResponse,
 } from '@/types/api';
 import { apiGet, apiPost, apiPostForm } from './client';
+
+export function fetchDatasets(): Promise<DatasetListResponse> {
+  return apiGet<DatasetListResponse>('/datasets');
+}
 
 export function uploadDataset(file: File): Promise<UploadResponse> {
   const form = new FormData();
