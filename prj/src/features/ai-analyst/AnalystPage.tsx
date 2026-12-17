@@ -244,7 +244,7 @@ export default function AnalystPage() {
               >
                 <span className="flex items-center justify-between gap-1">
                   <span className="line-clamp-1">{session.title}</span>
-                  <button
+                  <span role="button" tabIndex={0}
                     type="button"
                     aria-label={`Delete conversation ${session.title}`}
                     title="Delete conversation"
@@ -263,7 +263,7 @@ export default function AnalystPage() {
                         .catch((error) => toast(error instanceof Error ? error.message : 'Could not delete conversation.', 'error'));
                     }}
                     className="shrink-0 rounded px-1 text-text-3 hover:bg-caution-soft hover:text-caution"
-                  >×</button>
+                  >×</span>
                 </span>
                 <span className="mono-readout text-[10px] text-text-3">
                   {session.message_count} messages
