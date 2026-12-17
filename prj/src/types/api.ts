@@ -300,3 +300,35 @@ export interface HealthResponse {
   status: string;
   service: string;
 }
+
+
+/* ---------------- Exploratory data analysis ---------------- */
+
+export interface EdaResponse {
+  dataset_id: string;
+  filename: string;
+  row_count: number;
+  column_count: number;
+  numeric_column_count: number;
+  categorical_column_count: number;
+  missing_cell_count: number;
+  duplicate_row_count: number;
+  numeric_summary: {
+    column: string; count: number; missing: number;
+    mean: number | null; median: number | null; std: number | null;
+    min: number | null; q1: number | null; q3: number | null;
+    max: number | null; skewness: number | null;
+  }[];
+  categorical_summary: {
+    column: string; count: number; missing: number; unique: number;
+    top_values: { value: string; count: number }[];
+  }[];
+  distributions: Record<string, {
+    type: 'histogram'; bins: { from: number | null; to: number | null; count: number }[];
+  }>;
+  outlier_summary: {
+    column: string; method: string; lower_bound: number | null;
+    upper_bound: number | null; outlier_count: number; outlier_percentage: number;
+  }[];
+  correlations: { column_x: string; column_y: string; correlation: number }[];
+}
