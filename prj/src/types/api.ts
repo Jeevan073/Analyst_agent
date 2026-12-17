@@ -21,7 +21,7 @@ export interface DatasetMetadata {
   uploaded_at: string;
 }
 
-export interface UploadResponse {
+export interface DatasetListResponse {\n  total_datasets: number;\n  datasets: DatasetMetadata[];\n}\n\nexport interface UploadResponse {
   message: string;
   dataset: DatasetMetadata;
 }
