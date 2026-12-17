@@ -421,7 +421,7 @@ def test_planner_uses_columns_from_an_unfamiliar_enterprise_dataset():
     request = AgentRequest(
         question="What is the average delivery duration by traffic condition?",
         dataset_id="logistics_001",
-        domain=__import__("ai_agent.contracts", fromlist=["Domain"]).Domain.ENTERPRISE,
+        domain=Domain.ENTERPRISE,
         dataset_profile=DatasetProfile(
             dataset_id="logistics_001",
             columns=[
