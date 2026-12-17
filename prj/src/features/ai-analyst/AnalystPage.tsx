@@ -12,7 +12,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { analyzeWithAgent } from '@/services/api/agent';
 import { createSession, deleteSession, fetchSessionHistory, listSessions, saveMessage } from '@/services/api/sessions';
-import { fetchProfile, getDomain } from '@/services/api/datasets';
+import { fetchProfile } from '@/services/api/datasets';
 import { effectiveMode } from '@/services/api/mode';
 import { demoAgentResponse } from '@/services/api/demo/fixtures';
 import { normalizeAgentResults } from '@/services/api/normalizers';
@@ -24,121 +24,8 @@ import { EmptyState } from '@/components/common/states';
 import { WaveLoader } from '@/components/scientific/WaveLoader';
 import { useToast } from '@/components/common/Toast';
 import { AgentMessage } from './AgentMessage';
+import { buildRecommendations } from './recommendations';
 import type { ChatTurn } from './types';
-
-function buildSuggestions(
-  _domain: Domain | null,
-  profile: ProfileResponse | undefined,
-): string[] {
-  const columns = profile?.profile.columns ?? [];
-  if (!columns.length) {
-    return [
-      'Give me an overview of this dataset.',
-      'Are there any missing values or duplicate rows?',
-      'Which columns are numerical, categorical and date fields?',
-    ];
-  }
-
-  type Column = (typeof columns)[number];
-  const totalRows = profile?.profile.total_rows ?? 0;
-  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-  const tokens = (value: string) => normalize(value).split('_').filter(Boolean);
-  const isNumericType = (type: string) => /int|float|double|decimal|numeric|number|long|short/i.test(type);
-  const isDateColumn = (column: Column) =>
-    /date|timestamp|datetime/i.test(column.data_type) ||
-    tokens(column.column_name).some((token) => ['date', 'datetime', 'timestamp'].includes(token));
-  const isIdentifier = (column: Column) => {
-    const nameTokens = tokens(column.column_name);
-    const explicitId = nameTokens.some((token) =>
-      ['id', 'uuid', 'guid', 'index', 'serial', 'row_number'].includes(token),
-    );
-    const nearUnique = totalRows > 0 &&
-      column.unique_values / totalRows >= 0.98 &&
-      column.unique_values > 20;
-    return explicitId || (nearUnique && /code|number|key|ref/i.test(column.column_name));
-  };
-
-  const usable = columns.filter((column) => !isIdentifier(column));
-  const numericColumns = usable.filter((column) =>
-    isNumericType(column.data_type) && column.unique_values > 1,
-  );
-  const dateColumns = usable.filter(isDateColumn);
-  const dimensions = usable.filter((column) =>
-    !isNumericType(column.data_type) && !isDateColumn(column) && column.unique_values > 1,
-  );
-
-  // Rank fields by broadly reusable analytical roles, not by a named industry.
-  // Outcome/measure terms outrank identifiers, descriptive attributes and
-  // supporting context such as age or experience.
-  const metricScore = (column: Column) => {
-    const name = tokens(column.column_name);
-    let score = 0;
-    if (name.some((token) => ['amount', 'value', 'revenue', 'sales', 'profit', 'price', 'cost', 'salary', 'income', 'total', 'balance'].includes(token))) score += 35;
-    if (name.some((token) => ['duration', 'time', 'score', 'rating', 'rate', 'percentage', 'percent', 'quantity', 'volume', 'count', 'weight'].includes(token))) score += 25;
-    if (name.some((token) => ['distance', 'experience', 'age', 'year', 'latitude', 'longitude', 'id', 'index'].includes(token))) score -= 15;
-    if (name.some((token) => ['target', 'outcome', 'result', 'performance', 'delivery', 'response', 'completion', 'elapsed', 'turnaround'].includes(token))) score += 15;
-    if (name.some((token) => ['preparation', 'setup', 'input', 'initial', 'planned'].includes(token))) score -= 5;
-    const cardinality = totalRows
-      ? column.unique_values / totalRows
-      : 0;
-    if (cardinality > 0.9 && column.unique_values > 30) score -= 5;
-    if (column.missing_percentage > 50) score -= 8;
-    return score;
-  };
-  const metrics = [...numericColumns].sort((a, b) => metricScore(b) - metricScore(a));
-  const primaryMetric = metrics[0];
-  const secondaryMetric = metrics.find((column) => column.column_name !== primaryMetric?.column_name);
-
-  const dimensionScore = (column: Column) => {
-    const name = tokens(column.column_name);
-    let score = 0;
-    if (name.some((token) => ['category', 'type', 'group', 'segment', 'region', 'department', 'status', 'class', 'level', 'channel', 'mode', 'team', 'tier'].includes(token))) score += 20;
-    if (name.some((token) => ['name', 'description', 'comment', 'address', 'email', 'phone'].includes(token))) score -= 12;
-    const count = column.unique_values;
-    // Prefer dimensions with enough groups to compare, but avoid free-text
-    // columns with hundreds/thousands of distinct values.
-    if (count >= 2 && count <= 20) score += 12;
-    else if (count <= 50) score += 4;
-    else score -= 15;
-    if (column.missing_percentage > 50) score -= 8;
-    return score;
-  };
-  const rankedDimensions = [...dimensions].sort((a, b) => dimensionScore(b) - dimensionScore(a));
-  const primaryDimension = rankedDimensions[0];
-  const secondaryDimension = rankedDimensions.find((column) => column.column_name !== primaryDimension?.column_name);
-  const primaryDate = dateColumns[0];
-
-  const prompts = [
-    'Give me an overview of this dataset.',
-    'Are there any missing values or duplicate rows?',
-    'Which columns are numerical, categorical and date fields?',
-  ];
-
-  if (primaryMetric) {
-    prompts.push(`Summarize ${primaryMetric.column_name} with its average, minimum and maximum.`);
-  } else if (primaryDimension) {
-    prompts.push(`Show the distribution of records across ${primaryDimension.column_name}.`);
-  }
-
-  if (primaryMetric && primaryDimension) {
-    prompts.push(`Compare average ${primaryMetric.column_name} across ${primaryDimension.column_name}.`);
-    prompts.push(`Which ${primaryDimension.column_name} has the highest average ${primaryMetric.column_name}?`);
-  } else if (primaryMetric) {
-    prompts.push(`Show the distribution of ${primaryMetric.column_name}.`);
-  } else if (secondaryDimension) {
-    prompts.push(`Compare record counts across ${secondaryDimension.column_name}.`);
-  }
-
-  if (primaryMetric && primaryDate) {
-    prompts.push(`Show how ${primaryMetric.column_name} changes over ${primaryDate.column_name}.`);
-  } else if (secondaryMetric && primaryDimension) {
-    prompts.push(`Compare ${secondaryMetric.column_name} across ${primaryDimension.column_name}.`);
-  } else if (secondaryDimension) {
-    prompts.push(`Show the distribution of records across ${secondaryDimension.column_name}.`);
-  }
-
-  return [...new Set(prompts)].slice(0, 6);
-}
 
 export default function AnalystPage() {
   const { activeDatasetId, datasets } = useDatasetStore();
@@ -159,16 +46,7 @@ export default function AnalystPage() {
     enabled: Boolean(activeDatasetId) && !isDemo,
     staleTime: 60_000,
   });
-  const activeDomainQuery = useQuery({
-    queryKey: ['analyst-domain', activeDatasetId],
-    queryFn: () => getDomain(activeDatasetId!),
-    enabled: Boolean(activeDatasetId) && !isDemo,
-    staleTime: 60_000,
-  });
-  const suggestions = buildSuggestions(
-    isDemo ? 'sales' : (activeDomainQuery.data?.assigned_domain ?? null),
-    isDemo ? undefined : activeProfileQuery.data,
-  );
+  const suggestions = buildRecommendations(isDemo ? undefined : activeProfileQuery.data);
 
   // Sessions list (live mode only)
   const sessionsQuery = useQuery({
@@ -395,12 +273,16 @@ export default function AnalystPage() {
                 <div className="flex max-w-lg flex-wrap justify-center gap-1.5">
                   {suggestions.map((suggestion) => (
                     <button
-                      key={suggestion}
-                      onClick={() => submit(suggestion)}
+                      key={suggestion.id}
+                      onClick={() => submit(suggestion.question)}
                       disabled={!activeDatasetId}
-                      className="rounded-full border border-border px-3 py-1.5 text-[12.5px] text-text-2 transition-colors hover:border-ai hover:text-ai disabled:opacity-40"
+                      title={`${suggestion.reason} Confidence: ${suggestion.confidence}.`}
+                      className="rounded-full border border-border px-3 py-1.5 text-left text-[12.5px] text-text-2 transition-colors hover:border-ai hover:text-ai disabled:opacity-40"
                     >
-                      {suggestion}
+                      <span>{suggestion.question}</span>
+                      <span className="ml-1 text-[10px] text-text-3">
+                        {suggestion.confidence === 'high' ? '• High confidence' : '• Suggested'}
+                      </span>
                     </button>
                   ))}
                 </div>
