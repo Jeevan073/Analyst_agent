@@ -1,5 +1,7 @@
 
 from unittest.mock import patch
+
+import pytest
 from ai_agent.agent import conversation_memory
 from ai_agent.agent import process_request
 from ai_agent.contracts import (
