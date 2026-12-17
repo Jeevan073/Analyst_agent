@@ -163,6 +163,11 @@ def execute_analytics_request(
         "limit": plan.limit,
     }
 
+    # Preserve the existing request contract for plans that do not use
+    # time-bucket grouping. Only send this optional field when requested.
+    if plan.date_granularity is not None:
+        payload["date_granularity"] = plan.date_granularity
+
     try:
         with httpx.Client(timeout=DEFAULT_TIMEOUT) as client:
             response = client.post(

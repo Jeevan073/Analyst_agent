@@ -487,3 +487,70 @@ def test_planner_routes_grouped_delivery_statistics_to_aggregate(
     assert plan.operation.value == "mean"
     assert plan.column == "Delivery_Time_min"
     assert plan.group_by == expected_group
+
+
+@pytest.mark.parametrize(
+    ("question", "ascending"),
+    [
+        ("Which Traffic_Level has the highest average Preparation_Time_min?", False),
+        ("Which Traffic_Level has the lowest average Preparation_Time_min?", True),
+    ],
+)
+def test_planner_routes_highest_lowest_grouped_average_to_aggregate(
+    question,
+    ascending,
+):
+    """Rank categories by a numeric measure when the question omits 'by'."""
+
+    request = AgentRequest(
+        question=question,
+        dataset_id="zomato_001",
+        domain=Domain.ENTERPRISE,
+        dataset_profile=DatasetProfile(
+            dataset_id="zomato_001",
+            columns=[
+                DatasetColumn(name="Order_ID", data_type="int64"),
+                DatasetColumn(name="Preparation_Time_min", data_type="float64"),
+                DatasetColumn(name="Traffic_Level", data_type="object"),
+            ],
+        ),
+    )
+
+    plan = create_analysis_plan(request)
+
+    assert plan.intent.value == "aggregate"
+    assert plan.operation.value == "mean"
+    assert plan.column == "Preparation_Time_min"
+    assert plan.group_by == "Traffic_Level"
+    assert plan.sort_by == "result"
+    assert plan.ascending is ascending
+
+
+@pytest.mark.parametrize(
+    "question,granularity",
+    [
+        ("Show monthly total Sales_Amount by Order_Date", "month"),
+        ("Show quarterly total Sales_Amount by Order_Date", "quarter"),
+        ("Show yearly total Sales_Amount by Order_Date", "year"),
+    ],
+)
+def test_planner_detects_date_granularity(question, granularity):
+    request = AgentRequest(
+        question=question,
+        dataset_id="sales_dates",
+        domain=Domain.SALES,
+        dataset_profile=DatasetProfile(
+            dataset_id="sales_dates",
+            columns=[
+                DatasetColumn(name="Order_Date", data_type="datetime64[ns]"),
+                DatasetColumn(name="Sales_Amount", data_type="float64"),
+            ],
+        ),
+    )
+
+    plan = create_analysis_plan(request)
+
+    assert plan.operation.value == "sum"
+    assert plan.column == "Sales_Amount"
+    assert plan.group_by == "Order_Date"
+    assert plan.date_granularity == granularity

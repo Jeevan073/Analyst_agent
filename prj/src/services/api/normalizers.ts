@@ -10,12 +10,21 @@
  */
 
 import type { AnalyticsResponse, AnalyticsGroupedResult } from '@/types/api';
-import type { NormalizedResult } from '@/types/analysis';
+import type { DateGranularity, NormalizedResult } from '@/types/analysis';
 import { sortLabelsChronologically } from '@/utils/dates';
 import { operationLabel } from '@/utils/format';
 
 function isGrouped(result: AnalyticsResponse): result is AnalyticsGroupedResult {
   return 'results' in result && Array.isArray(result.results);
+}
+
+function detectDateGranularity(labels: string[]): DateGranularity | undefined {
+  if (labels.length === 0 || labels.some((label) => label === '—' || label === 'Unknown')) return undefined;
+  if (labels.every((label) => /^\d{4}-\d{2}-\d{2}$/.test(label))) return 'day';
+  if (labels.every((label) => /^\d{4}-\d{2}$/.test(label))) return 'month';
+  if (labels.every((label) => /^\d{4}Q[1-4]$/.test(label))) return 'quarter';
+  if (labels.every((label) => /^\d{4}$/.test(label))) return 'year';
+  return undefined;
 }
 
 function toNumber(value: unknown): number | null {
@@ -47,6 +56,7 @@ export function normalizeGroupedResult(
   const values = rows.map((row) => toNumber(row.result));
 
   const { labels, order, isTimeSeries } = sortLabelsChronologically(rawLabels);
+  const dateGranularity = isTimeSeries ? detectDateGranularity(labels) : undefined;
 
   return {
     kind: 'series',
@@ -58,6 +68,7 @@ export function normalizeGroupedResult(
       operation: response.operation,
       column: response.column,
       groupBy: response.group_by,
+      dateGranularity,
       filteredRows: response.filtered_rows,
       resultCount: response.result_count,
       source,

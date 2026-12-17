@@ -87,6 +87,7 @@ class AnalysisPlan(BaseModel):
     operation: Optional[AnalyticsOperation] = None
     column: Optional[str] = None
     group_by: Optional[str] = None
+    date_granularity: Optional[Literal["day", "week", "month", "quarter", "year"]] = None
     filters: list[FilterCondition] = Field(default_factory=list)
     sort_by: Optional[str] = None
     ascending: bool = True

@@ -338,10 +338,89 @@ def create_analysis_plan(
     The analytics backend performs calculations.
     """
 
+    # Resolve "which category has the highest/lowest average metric?" before
+    # the broad descriptive-statistics profile route. These are grouped
+    # analytics questions, even when the user does not say "by" or "across".
+    question = request.question.lower()
+    if request.dataset_profile:
+        profile_columns = request.dataset_profile.columns
+        normalized_question = question.replace("_", " ").replace("-", " ")
+        asks_average = any(term in normalized_question for term in ("average", "mean"))
+        asks_highest = any(term in normalized_question for term in ("highest", "greatest", "largest", "maximum", "most"))
+        asks_lowest = any(term in normalized_question for term in ("lowest", "smallest", "minimum", "least"))
+        asks_which_group = any(term in normalized_question for term in ("which ", "what "))
+        if asks_average and (asks_highest or asks_lowest) and asks_which_group:
+            matched_metric = None
+            matched_group = None
+            for item in profile_columns:
+                name = item.name
+                tokens = [
+                    token for token in name.lower().replace("_", " ").replace("-", " ").split()
+                    if token not in {"min", "max", "km", "yrs", "year", "years", "id", "of"}
+                ]
+                dtype = str(item.data_type or "").lower()
+                is_numeric = any(token in dtype for token in ("int", "float", "double", "decimal", "numeric"))
+                if not tokens or not all(token in normalized_question for token in tokens):
+                    continue
+                if is_numeric and matched_metric is None:
+                    matched_metric = name
+                elif not is_numeric and matched_group is None:
+                    matched_group = name
+            if matched_metric and matched_group:
+                return AnalysisPlan(
+                    intent=Intent.AGGREGATE,
+                    operation="mean",
+                    column=matched_metric,
+                    group_by=matched_group,
+                    sort_by="result",
+                    ascending=asks_lowest,
+                )
+
+    # Resolve explicit time-grain requests from the available dataset schema.
+    if request.dataset_profile:
+        normalized_time_question = question.replace("_", " ").replace("-", " ")
+        granularity_terms = (
+            ("month", "month"),
+            ("monthly", "month"),
+            ("week", "week"),
+            ("weekly", "week"),
+            ("quarter", "quarter"),
+            ("quarterly", "quarter"),
+            ("year", "year"),
+            ("yearly", "year"),
+            ("daily", "day"),
+        )
+        requested_granularity = next(
+            (grain for term, grain in granularity_terms if term in normalized_time_question),
+            None,
+        )
+        if requested_granularity:
+            date_column = None
+            metric_column = None
+            for item in request.dataset_profile.columns:
+                name = item.name
+                normalized_name = name.lower().replace("_", " ").replace("-", " ")
+                dtype = str(item.data_type or "").lower()
+                is_date = "date" in dtype or "time" in dtype or "date" in normalized_name
+                if is_date and all(token in normalized_time_question for token in normalized_name.split()):
+                    date_column = name
+                elif any(token in dtype for token in ("int", "float", "double", "decimal", "numeric")):
+                    tokens = [token for token in normalized_name.split() if token not in {"id"}]
+                    if tokens and all(token in normalized_time_question for token in tokens):
+                        metric_column = name
+            if date_column and metric_column:
+                operation = "sum" if any(term in question for term in ("total", "sum")) else "mean"
+                return AnalysisPlan(
+                    intent=Intent.AGGREGATE,
+                    operation=operation,
+                    column=metric_column,
+                    group_by=date_column,
+                    date_granularity=requested_granularity,
+                )
+
     # Route deterministic dataset-quality questions directly to profiling.
     # These questions need factual profile metadata, not LLM interpretation
     # or a knowledge-base lookup.
-    question = request.question.lower()
     profile_only_phrases = (
         "missing value", "missing values", "null value", "null values",
         "duplicate row", "duplicate rows", "duplicate record",
