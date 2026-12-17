@@ -124,8 +124,8 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
           <select className={cls} value={mode} onChange={event => setMode(event.target.value as Mode)}>
             {modes.map(item => <option key={item} value={item}>{({
               histogram: 'Histogram', boxplot: 'Box plot', bar: 'Category bar', donut: 'Donut',
-              scatter: 'Scatter plot', heatmap: 'Correlation heatmap', line: 'Time trend (line)',
-              area: 'Time trend (area)', groupedBar: 'Grouped comparison (bar)', categoryBox: 'Category comparison (box plot)',
+              scatter: 'Scatter plot', heatmap: 'Correlation heatmap', line: timeOfDayColumns.length && !dates.length ? 'Time-of-day trend (line)' : 'Time trend (line)',
+              area: timeOfDayColumns.length && !dates.length ? 'Time-of-day trend (area)' : 'Time trend (area)', groupedBar: 'Grouped comparison (bar)', categoryBox: 'Category comparison (box plot)',
             })[item]}</option>)}
           </select>
         </label>
