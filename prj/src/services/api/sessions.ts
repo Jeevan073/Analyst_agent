@@ -12,7 +12,7 @@ import type {
   SessionHistoryResponse,
   SessionListResponse,
 } from '@/types/api';
-import { apiGet, apiPost } from './client';
+import { apiDelete, apiGet, apiPost } from './client';
 
 export function createSession(
   title: string,
@@ -38,4 +38,9 @@ export function saveMessage(
 
 export function fetchSessionHistory(sessionId: string): Promise<SessionHistoryResponse> {
   return apiGet<SessionHistoryResponse>(`/sessions/${sessionId}/history`);
+}
+
+/** Permanently delete one saved conversation and its messages. */
+export function deleteSession(sessionId: string): Promise<{ message: string; session_id: string }> {
+  return apiDelete<{ message: string; session_id: string }>(`/sessions/${sessionId}`);
 }
