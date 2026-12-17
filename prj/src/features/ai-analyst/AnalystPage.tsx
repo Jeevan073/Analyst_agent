@@ -35,13 +35,20 @@ function buildSuggestions(
   // suggested as measures for averages, comparisons, or trends.
   const isIdentifier = (name: string) =>
     /(^id$|(^|[_\\s])id$|_id$|^id[_\\s])/i.test(name.trim());
-  const numeric = columns.find((column) =>
+  const numericColumns = columns.filter((column) =>
     !isIdentifier(column.column_name) &&
-    /int|float|double|decimal|numeric/i.test(column.data_type),
+    /int|float|double|decimal|numeric|number/i.test(column.data_type),
+  );
+  // Prefer business measures over arbitrary numeric fields such as distance
+  // or coordinates when generating the first suggested question.
+  const measurePriority = /delivery[_\\s]?time|duration|revenue|sales|profit|amount|total|cost|price|salary|income|quantity|score|rating|experience/i;
+  const numeric = (
+    numericColumns.find((column) => measurePriority.test(column.column_name)) ??
+    numericColumns[0]
   )?.column_name;
   const categorical = columns.find((column) =>
     !isIdentifier(column.column_name) &&
-    /object|string|category|bool/i.test(column.data_type),
+    /object|string|categorical|category|bool|enum/i.test(column.data_type),
   )?.column_name;
   // Time-of-day categories are not chronological date fields.
   const date = columns.find((column) =>
@@ -366,7 +373,7 @@ export default function AnalystPage() {
                 }}
                 placeholder={
                   activeDatasetId
-                    ? 'e.g. What is the total sales? Show sales by region…'
+                    ? 'e.g. Show the average of a measure by category…'
                     : 'Select an active dataset first…'
                 }
                 aria-label="Ask the AI analyst a question"
