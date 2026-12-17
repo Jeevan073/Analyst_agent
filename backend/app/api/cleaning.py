@@ -7,7 +7,8 @@ from pydantic import BaseModel
 from app.storage.dataset_registry import get_dataset
 from app.services.cleaning import (
     generate_cleaning_proposals,
-    apply_cleaning
+    apply_cleaning,
+    get_cleaning_lineage
 )
 
 router = APIRouter(
@@ -18,6 +19,24 @@ router = APIRouter(
 
 class CleaningApplyRequest(BaseModel):
     approved_proposal_ids: List[str]
+
+
+@router.get("/{dataset_id}/cleaning/lineage")
+def get_dataset_cleaning_lineage(dataset_id: str):
+    dataset = get_dataset(dataset_id)
+    if dataset is None:
+        raise HTTPException(status_code=404, detail="Dataset not found")
+
+    try:
+        return {
+            "dataset_id": dataset_id,
+            "lineage": get_cleaning_lineage(dataset_id),
+        }
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Could not retrieve cleaning lineage: {str(error)}"
+        )
 
 
 # Generate cleaning proposals
