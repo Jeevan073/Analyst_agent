@@ -347,6 +347,8 @@ def create_analysis_plan(
         "duplicate row", "duplicate rows", "duplicate record",
         "data quality", "dataset profile", "profile the dataset",
         "dataset overview", "column types", "data types",
+        "numerical", "numeric", "categorical", "minimum", "maximum",
+        "average", "mean", "min max", "max and average",
     )
     if any(phrase in question for phrase in profile_phrases):
         return AnalysisPlan(intent=Intent.PROFILE)
