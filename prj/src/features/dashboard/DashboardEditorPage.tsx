@@ -181,6 +181,8 @@ export default function DashboardEditorPage() {
         <p className="pb-4 text-sm text-text-2">{draft.description}</p>
       )}
 
+      <DashboardOverview cards={cards} />
+
       {/* Grid */}
       {cards.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border">
@@ -729,5 +731,51 @@ function AddCardDialog({
         </p>
       )}
     </Dialog>
+  );
+}
+
+
+/* ================= Executive overview ================= */
+
+function DashboardOverview({ cards }: { cards: DashboardCard[] }) {
+  const chartCards = cards.filter((card) => card.type === 'chart' && card.chart);
+  const firstPayload = chartCards
+    .map((card) => getChartPayload(card.chart?.payloadKey) ?? card.chart)
+    .find((payload) => payload?.result.kind === 'series' && payload.result.series.length > 0);
+  const values = firstPayload?.result.series[0].values.filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value),
+  ) ?? [];
+  const labels = firstPayload?.result.labels ?? [];
+  const points = labels.map((label, index) => ({ label, value: firstPayload?.result.series[0].values[index] }))
+    .filter((point): point is { label: string; value: number } => typeof point.value === 'number' && Number.isFinite(point.value));
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const highest = points.reduce<{ label: string; value: number } | null>((best, point) => !best || point.value > best.value ? point : best, null);
+  const lowest = points.reduce<{ label: string; value: number } | null>((best, point) => !best || point.value < best.value ? point : best, null);
+  const format = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const metrics = [
+    { label: 'Visualizations', value: String(chartCards.length), detail: 'Charts in this workspace', tone: 'accent' },
+    { label: 'Categories', value: String(labels.length), detail: firstPayload?.result.meta.groupBy ? 'By ' + firstPayload.result.meta.groupBy : 'In the first chart', tone: 'neutral' },
+    { label: highest ? 'Top category' : 'Total value', value: highest ? highest.label : values.length ? format(total) : '—', detail: highest ? format(highest.value) : values.length ? 'Sum of first chart values' : 'Add a chart to see metrics', tone: 'positive' },
+    { label: lowest ? 'Lowest category' : 'Dataset', value: lowest ? lowest.label : firstPayload?.result.meta.datasetName ?? '—', detail: lowest ? format(lowest.value) : 'Source of chart data', tone: 'measure' },
+  ] as const;
+  return (
+    <section className="mb-6" aria-label="Dashboard overview">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Executive overview</p>
+          <h2 className="mt-1 font-display text-lg text-text">Your data at a glance</h2>
+        </div>
+        <p className="text-[11px] text-text-3">Metrics are calculated from the first available chart</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {metrics.map((metric) => (
+          <div key={metric.label} className="min-w-0 rounded-xl border border-border/80 bg-surface px-4 py-3.5 shadow-1">
+            <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-text-3">{metric.label}</p>
+            <p className={`mt-2 truncate font-display text-[23px] leading-tight tabular-nums ${metric.tone === 'accent' ? 'text-accent' : metric.tone === 'positive' ? 'text-positive' : metric.tone === 'measure' ? 'text-measure' : 'text-text'}`} title={metric.value}>{metric.value}</p>
+            <p className="mt-1 truncate text-[11px] text-text-3" title={metric.detail}>{metric.detail}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
