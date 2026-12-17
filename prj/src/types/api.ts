@@ -76,6 +76,11 @@ export interface ProfileResponse {
 export interface DomainDetectResponse {
   dataset_id: string;
   suggested_domain: Domain | 'unknown';
+  candidate_domain: Domain | 'unknown';
+  confidence: number;
+  is_ambiguous: boolean;
+  runner_up_domain: Domain | null;
+  reason: string;
   detection_method: 'automatic';
   scores: Partial<Record<Domain, number>>;
   matched_columns: Partial<Record<Domain, string[]>>;
