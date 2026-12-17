@@ -43,7 +43,7 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
   if (!modes.length) return null;
   const cls = 'mt-1 w-full rounded border border-border bg-surface-2 px-3 py-2 text-sm text-text';
   return <Card instrument><CardHeader title="Smart visualization explorer" subtitle="Chart options adapt to the available column types."/><CardBody>
-    <p className="mb-3 text-xs text-text-3">Recommended: {nums.length > 1 ? 'Scatter plot' : cats.length ? 'Category bar chart' : 'Histogram'}</p>
+    <p className="mb-3 text-xs text-text-3">Suggested for this dataset: {nums.length > 1 ? 'Scatter plot (two numeric columns)' : cats.length ? 'Category bar chart (categorical columns)' : 'Histogram (numeric distribution)'}</p>
     <div className="grid gap-3 sm:grid-cols-3">
       <label className="text-xs text-text-2">Chart type<select className={cls} value={mode} onChange={e=>setMode(e.target.value as Mode)}>{modes.map(m=><option key={m} value={m}>{({histogram:'Histogram',boxplot:'Box plot',bar:'Category bar',donut:'Donut',scatter:'Scatter plot',heatmap:'Correlation heatmap'})[m]}</option>)}</select></label>
       {['histogram','boxplot','scatter'].includes(mode) && <label className="text-xs text-text-2">X column<select className={cls} value={x} onChange={e=>setX(e.target.value)}>{nums.map(v=><option key={v}>{v}</option>)}</select></label>}
@@ -53,6 +53,6 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
     </div>
     <EChart option={option} height={360} ariaLabel={mode+' chart'}/>
     <p className="mt-2 text-xs text-text-3">{mode==='scatter' ? 'Scatter uses up to 1,000 actual rows; records missing either value are excluded.' : mode==='heatmap' ? 'Pearson correlation for up to 12 numeric columns.' : mode==='bar'||mode==='donut' ? 'Actual frequency counts for the most common category values.' : mode==='boxplot' ? 'Five-number summary: minimum, Q1, median, Q3 and maximum.' : 'Actual frequency distribution of the selected numeric column.'}</p>
-    {summary && <p className="mt-2 text-xs text-text-2">Mean: {summary.mean ?? '—'} · Median: {summary.median ?? '—'} · Valid rows: {summary.count}</p>}
+    {summary && ['histogram','boxplot','scatter'].includes(mode) && <p className="mt-2 text-xs text-text-2">{x}: mean {summary.mean ?? '—'} · median {summary.median ?? '—'} · valid rows {summary.count}</p>}
   </CardBody></Card>;
 }
