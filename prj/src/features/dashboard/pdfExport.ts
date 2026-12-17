@@ -203,7 +203,8 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
     const chartData = getChartPayload(card.chart?.payloadKey) ?? card.chart;
     const titleLines = textLines(pdf, card.title, width - 12, 10).slice(0, 2);
     const chartHeight = width * 0.62;
-    const chartTop = 19 + (titleLines.length - 1) * 4.5;\n    const height = chartTop + chartHeight + 8;
+    const chartTop = 19 + (titleLines.length - 1) * 4.5;
+    const height = chartTop + chartHeight + 8;
     ensureSpace(height);
     const top = cursorY;
     addCardFrame(x, top, width, height, card.title);
