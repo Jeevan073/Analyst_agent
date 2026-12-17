@@ -22,6 +22,7 @@ const DOMAIN_LABELS: Record<Domain, { label: string; detail: string }> = {
   finance: { label: 'Finance', detail: 'Profit, cost, accounting measures' },
   enterprise: { label: 'Enterprise', detail: 'Operations, employees, organizations' },
   medical: { label: 'Medical', detail: 'Patients, diagnoses, healthcare' },
+  real_estate: { label: 'Real Estate', detail: 'Properties, suburbs, rooms, land and housing prices' },
 };
 
 export function DomainPanel({ datasetId, columns }: { datasetId: string; columns: string[] }) {
