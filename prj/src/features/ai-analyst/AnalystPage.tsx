@@ -27,71 +27,79 @@ import { AgentMessage } from './AgentMessage';
 import type { ChatTurn } from './types';
 
 function buildSuggestions(
-  domain: Domain | null,
+  _domain: Domain | null,
   profile: ProfileResponse | undefined,
 ): string[] {
   const columns = profile?.profile.columns ?? [];
-  // Numeric identifiers (Order_ID, customer_id, etc.) must never be
-  // suggested as measures for averages, comparisons, or trends.
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '_');
   const isIdentifier = (name: string) =>
-    /(^id$|(^|[_\\s])id$|_id$|^id[_\\s])/i.test(name.trim());
+    /(^|_)(id|uuid|guid|index|row_number|serial)($|_)/i.test(normalize(name)) ||
+    /^(id|uuid|guid|index|serial)$/i.test(normalize(name));
   const isNumericType = (type: string) =>
     /int|float|double|decimal|numeric|number|long|short/i.test(type);
+  const isDateColumn = (column: (typeof columns)[number]) =>
+    /date|timestamp|datetime/i.test(column.data_type) ||
+    /(^|_)(date|datetime|timestamp|created_at|updated_at)($|_)/i.test(normalize(column.column_name));
+
   const numericColumns = columns.filter((column) =>
     !isIdentifier(column.column_name) && isNumericType(column.data_type),
   );
-  // Rank metrics rather than taking the first matching column. Operational
-  // duration and business outcome measures should outrank experience/distance.
+  // Use broadly applicable semantic hints (not assumptions about a particular
+  // business domain); otherwise fall back to the first usable numeric column.
   const metricRank = (name: string) => {
-    if (/delivery[_\\s]?time|delivery[_\\s]?duration/i.test(name)) return 100;
-    if (/revenue|sales|profit|income|amount|total[_\\s]?cost/i.test(name)) return 90;
-    if (/duration|processing[_\\s]?time|preparation[_\\s]?time|wait[_\\s]?time/i.test(name)) return 80;
-    if (/quantity|price|cost|salary|score|rating/i.test(name)) return 70;
-    if (/distance/i.test(name)) return 50;
-    if (/experience|age|year/i.test(name)) return 20;
-    return 10;
+    const normalized = normalize(name);
+    if (/amount|value|revenue|sales|profit|total|cost|price|quantity|count|score|rating|measure/.test(normalized)) return 2;
+    if (/time|duration|rate|percentage|percent|balance|volume|weight|distance|age/.test(normalized)) return 1;
+    return 0;
   };
-  const numeric = [...numericColumns].sort(
+  const metrics = [...numericColumns].sort(
     (a, b) => metricRank(b.column_name) - metricRank(a.column_name),
-  )[0]?.column_name;
-  const categoricalPriority = /traffic|region|category|segment|time[_\\s]?of[_\\s]?day|weather|vehicle|type|status/i;
-  const categoricalColumns = columns.filter((column) =>
+  );
+  const primaryMetric = metrics[0]?.column_name;
+  const secondaryMetric = metrics.find(
+    (column) => column.column_name !== primaryMetric,
+  )?.column_name;
+
+  const dateColumns = columns.filter((column) =>
+    !isIdentifier(column.column_name) && isDateColumn(column),
+  );
+  const dimensionColumns = columns.filter((column) =>
     !isIdentifier(column.column_name) &&
     !isNumericType(column.data_type) &&
-    !/date|timestamp/i.test(column.data_type) &&
-    !/date|timestamp/i.test(column.column_name),
+    !isDateColumn(column),
   );
-  const categorical = (
-    categoricalColumns.find((column) => categoricalPriority.test(column.column_name)) ??
-    categoricalColumns[0]
+  const primaryDimension = dimensionColumns[0]?.column_name;
+  const secondaryDimension = dimensionColumns.find(
+    (column) => column.column_name !== primaryDimension,
   )?.column_name;
-  // Time-of-day categories are not chronological date fields.
-  const date = columns.find((column) =>
-    !isIdentifier(column.column_name) &&
-    (/date|timestamp/i.test(column.column_name) || /datetime|date/i.test(column.data_type)),
-  )?.column_name;
+  const dateColumn = dateColumns[0]?.column_name;
 
   const prompts = [
     'Give me an overview of this dataset.',
     'Are there any missing values or duplicate rows?',
+    'Which columns are numerical, categorical and date fields?',
   ];
-  if (numeric) prompts.push(`What is the average, minimum and maximum of ${numeric}?`);
-  if (numeric && categorical) {
-    prompts.push(`Show average ${numeric} by ${categorical}.`);
-    prompts.push(`Which ${categorical} has the highest average ${numeric}?`);
+
+  if (primaryMetric) {
+    prompts.push(`Summarize ${primaryMetric} with its average, minimum and maximum.`);
   }
-  const domainPrompt: Partial<Record<Domain, string>> = {
-    sales: 'Compare performance across the available categories.',
-    finance: 'Compare financial measures across the available categories.',
-    enterprise: 'Compare operational performance across the available categories.',
-    medical: 'Summarize the available clinical measures by category.',
-    real_estate: 'Compare property measures across the available categories.',
-  };
-  if (domain && domainPrompt[domain] && categorical) prompts.push(domainPrompt[domain]!);
-  if (numeric && date) prompts.push(`Show the trend of ${numeric} over ${date}.`);
-  if (prompts.length < 6) {
-    prompts.push('Which columns are numerical and which are categorical?');
+  if (primaryMetric && primaryDimension) {
+    prompts.push(`Compare average ${primaryMetric} across ${primaryDimension}.`);
+    prompts.push(`Which ${primaryDimension} has the highest average ${primaryMetric}?`);
+  } else if (primaryMetric) {
+    prompts.push(`Show the distribution of ${primaryMetric}.`);
   }
+  if (primaryMetric && dateColumn) {
+    prompts.push(`Show how ${primaryMetric} changes over ${dateColumn}.`);
+  } else if (primaryDimension) {
+    prompts.push(`Show the record count for each ${primaryDimension}.`);
+  }
+  if (secondaryMetric && primaryDimension) {
+    prompts.push(`Compare ${secondaryMetric} across ${primaryDimension}.`);
+  } else if (secondaryDimension) {
+    prompts.push(`Show the distribution of records across ${secondaryDimension}.`);
+  }
+
   return [...new Set(prompts)].slice(0, 6);
 }
 
