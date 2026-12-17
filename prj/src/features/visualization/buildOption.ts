@@ -13,11 +13,13 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
   const theme = chartTheme();
   const labels = result.labels;
   const primary = result.series[0];
+  // Give the plot the available card space while reserving enough room for
+  // readable axis labels. Horizontal charts need extra left room for names.
   const grid = {
-    left: 8,
-    right: 16,
-    top: 30,
-    bottom: type === 'hbar' ? 8 : 24,
+    left: type === 'hbar' ? 18 : 14,
+    right: type === 'hbar' ? 34 : 22,
+    top: result.series.length > 1 ? 42 : 22,
+    bottom: type === 'hbar' ? 18 : labels.length > 8 ? 54 : 38,
     containLabel: true,
   };
 
@@ -36,8 +38,10 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
     axisLine: { lineStyle: { color: theme.border } },
     axisTick: { alignWithLabel: true, lineStyle: { color: theme.border } },
     axisLabel: {
-      color: theme.text2,
-      fontSize: 11,
+      color: theme.text,
+      fontSize: 12,
+      fontWeight: 500,
+      margin: 12,
       fontFamily: 'IBM Plex Mono, monospace',
       rotate: labels.length > 8 && type !== 'hbar' ? 32 : 0,
       hideOverlap: true,
@@ -47,8 +51,9 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
   const valueAxis = {
     type: 'value' as const,
     axisLabel: {
-      color: theme.text3,
-      fontSize: 11,
+      color: theme.text2,
+      fontSize: 12,
+      margin: 12,
       fontFamily: 'IBM Plex Mono, monospace',
       formatter: (value: number) => compactNumber(value),
     },
@@ -66,14 +71,15 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
         legend: result.series.length > 1 ? legendStyle(theme) : undefined,
         xAxis: horizontal ? valueAxis : categoryAxis,
         yAxis: horizontal
-          ? { type: 'category', data: labels, axisLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.text2, fontSize: 11 } }
+          ? { type: 'category', data: labels, axisLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.text, fontSize: 12, fontWeight: 500, margin: 12 } }
           : valueAxis,
         series: result.series.map((series, index) => ({
           name: series.name,
           type: 'bar' as const,
           data: series.values,
           itemStyle: { color: palette[index % palette.length], borderRadius: horizontal ? [0, 3, 3, 0] : [3, 3, 0, 0] },
-          barMaxWidth: 42,
+          barMaxWidth: 54,
+          barMinHeight: 2,
           animationDuration: 500,
         })),
       };
@@ -85,7 +91,7 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
         grid,
         tooltip: baseTooltip,
         xAxis: valueAxis,
-        yAxis: { type: 'category', data: [...labels].reverse(), axisLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.text2, fontSize: 11 } },
+        yAxis: { type: 'category', data: [...labels].reverse(), axisLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.text, fontSize: 12, fontWeight: 500, margin: 14 } },
         series: result.series.map((series) => ({
           name: series.name,
           type: 'bar' as const,
@@ -95,8 +101,8 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
           label: {
             show: true,
             position: 'right' as const,
-            color: theme.text3,
-            fontSize: 10,
+            color: theme.text,
+            fontSize: 11,
             fontFamily: 'IBM Plex Mono, monospace',
             formatter: (params: { value: number }) => (params.value !== null ? formatNumber(params.value) : ''),
           },
@@ -468,7 +474,7 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
 function legendStyle(theme: ReturnType<typeof chartTheme>) {
   return {
     top: 0,
-    textStyle: { color: theme.text2, fontSize: 11 },
+    textStyle: { color: theme.text, fontSize: 12, fontWeight: 500 },
     itemWidth: 14,
     itemHeight: 8,
   };
