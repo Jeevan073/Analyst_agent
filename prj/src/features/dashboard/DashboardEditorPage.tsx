@@ -257,7 +257,7 @@ function DashboardCardView({
 
   return (
     <section
-      className={`${SIZE_CLASS[card.size]} flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-surface shadow-1 transition-shadow duration-200 hover:shadow-2`}
+      className={`${SIZE_CLASS[card.size]} ${card.type === 'kpi' ? 'self-start' : 'self-stretch'} flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-surface shadow-1 transition-shadow duration-200 hover:shadow-2`}
       aria-label={`Card: ${card.title}`}
     >
       <header className="flex min-h-12 items-center justify-between gap-2 border-b border-border/70 bg-surface-2/35 px-4 py-2.5">
@@ -378,7 +378,7 @@ function CardBodyView({ card, onMissingPayload }: { card: DashboardCard; onMissi
       const toneClass = tone === 'positive' ? 'bg-positive' : tone === 'accent' ? 'bg-accent' : tone === 'ai' ? 'bg-ai' : tone === 'neutral' ? 'bg-text-3' : 'bg-measure';
       const valueClass = tone === 'positive' ? 'text-positive' : tone === 'accent' ? 'text-accent' : tone === 'ai' ? 'text-ai' : tone === 'neutral' ? 'text-text' : 'text-measure';
       return (
-        <div className="flex h-full min-h-28 flex-col justify-between">
+        <div className="flex min-h-32 flex-col justify-start">
           <div className={`h-1 w-10 rounded-full ${toneClass}`} />
           <div className="mt-4 min-w-0">
             <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-text-3">{card.kpi?.label ?? card.title}</p>
@@ -387,7 +387,6 @@ function CardBodyView({ card, onMissingPayload }: { card: DashboardCard; onMissi
               {card.kpi?.unit && <span className="ml-1.5 text-sm font-normal text-text-3">{card.kpi.unit}</span>}
             </p>
           </div>
-          <p className="mt-3 text-[10px] uppercase tracking-[0.1em] text-text-3">Key performance indicator</p>
         </div>
       );
     }
