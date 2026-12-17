@@ -4,55 +4,153 @@ import type { EdaResponse } from '@/types/api';
 import { Card, CardBody, CardHeader } from '@/components/common/Card';
 import { EChart, chartTheme } from '@/features/visualization/EChart';
 
-type Mode = 'histogram' | 'boxplot' | 'bar' | 'donut' | 'scatter' | 'heatmap';
+type Mode = 'histogram' | 'boxplot' | 'bar' | 'donut' | 'scatter' | 'heatmap' | 'line' | 'area' | 'groupedBar' | 'categoryBox';
+type Aggregate = 'sum' | 'mean' | 'count';
 
 export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaResponse; bins: number; onBinsChange: (value: number) => void }) {
-  const nums = data.numeric_summary.map(x => x.column);
-  const cats = data.categorical_summary.map(x => x.column);
+  const nums = data.numeric_summary.map(item => item.column);
+  const cats = data.categorical_summary.filter(item => !data.date_columns.includes(item.column)).map(item => item.column);
+  const dates = data.date_columns ?? [];
   const [mode, setMode] = useState<Mode>(nums.length > 1 ? 'scatter' : cats.length ? 'bar' : 'histogram');
   const [x, setX] = useState(nums[0] ?? '');
-  const [y, setY] = useState(nums[1] ?? '');
+  const [y, setY] = useState(nums[1] ?? nums[0] ?? '');
   const [cat, setCat] = useState(cats[0] ?? '');
-  const modes: Mode[] = [...(nums.length ? ['histogram','boxplot'] as Mode[] : []), ...(cats.length ? ['bar','donut'] as Mode[] : []), ...(nums.length > 1 ? ['scatter','heatmap'] as Mode[] : [])];
-  const summary = data.numeric_summary.find(v => v.column === x);
+  const [date, setDate] = useState(dates[0] ?? '');
+  const [aggregate, setAggregate] = useState<Aggregate>('mean');
+
+  const summary = data.numeric_summary.find(item => item.column === x);
   const dist = data.distributions[x];
-  const category = data.categorical_summary.find(v => v.column === cat);
+  const category = data.categorical_summary.find(item => item.column === cat);
+  const dateSeries = data.date_numeric_series?.find(item => item.date_column === date && item.value_column === x);
+  const grouped = data.grouped_comparisons?.find(item => item.category_column === cat && item.value_column === x);
+
+  const modes: Mode[] = [
+    ...(nums.length ? ['histogram', 'boxplot'] as Mode[] : []),
+    ...(cats.length ? ['bar', 'donut'] as Mode[] : []),
+    ...(nums.length > 1 ? ['scatter', 'heatmap'] as Mode[] : []),
+    ...(dates.length && nums.length ? ['line', 'area'] as Mode[] : []),
+    ...(cats.length && nums.length ? ['groupedBar', 'categoryBox'] as Mode[] : []),
+  ];
+
   const option = useMemo<EChartsCoreOption>(() => {
-    const t = chartTheme();
-    const axis = { axisLabel: { color: t.text3 }, axisLine: { lineStyle: { color: t.border } } };
-    if (mode === 'histogram' && dist) return { grid: { left: 35, right: 20, top: 20, bottom: 40, containLabel: true }, tooltip: { trigger: 'axis' }, xAxis: { type: 'category', data: dist.bins.map(b => String(b.from ?? '—')), ...axis }, yAxis: { type: 'value', name: 'Records', ...axis }, series: [{ type: 'bar', data: dist.bins.map(b => b.count), itemStyle: { color: t.accent } }] };
-    if (mode === 'boxplot' && summary) return { xAxis: { type: 'category', data: [x], ...axis }, yAxis: { type: 'value', ...axis }, series: [{ type: 'boxplot', data: [[summary.min,summary.q1,summary.median,summary.q3,summary.max]], itemStyle: { color: t.surface, borderColor: t.accent } }] };
+    const theme = chartTheme();
+    const axis = { axisLabel: { color: theme.text3 }, axisLine: { lineStyle: { color: theme.border } }, splitLine: { lineStyle: { color: theme.border, opacity: 0.45 } } };
+
+    if (mode === 'histogram' && dist) return {
+      grid: { left: 45, right: 20, top: 20, bottom: 45, containLabel: true },
+      tooltip: { trigger: 'axis' },
+      xAxis: { type: 'category', data: dist.bins.map(bin => bin.from === null ? '—' : Number(bin.from.toFixed(2)).toString()), name: x, ...axis },
+      yAxis: { type: 'value', name: 'Records', ...axis },
+      series: [{ type: 'bar', data: dist.bins.map(bin => bin.count), itemStyle: { color: theme.accent } }],
+    };
+    if (mode === 'boxplot' && summary) return {
+      tooltip: { trigger: 'item' }, xAxis: { type: 'category', data: [x], ...axis }, yAxis: { type: 'value', ...axis },
+      series: [{ type: 'boxplot', data: [[summary.min, summary.q1, summary.median, summary.q3, summary.max]], itemStyle: { color: theme.surface, borderColor: theme.accent } }],
+    };
     if ((mode === 'bar' || mode === 'donut') && category) {
-      const values = category.top_values.slice(0,12);
+      const values = category.top_values.slice(0, 12);
       return mode === 'bar'
-        ? { grid: { left: 35, right: 20, bottom: 70, containLabel: true }, tooltip: { trigger: 'axis' }, xAxis: { type: 'category', data: values.map(v => v.value), axisLabel: { color: t.text3, rotate: 25 } }, yAxis: { type: 'value', ...axis }, series: [{ type: 'bar', data: values.map(v => v.count), itemStyle: { color: t.accent } }] }
-        : { tooltip: { trigger: 'item' }, legend: { bottom: 0, textStyle: { color: t.text2 } }, series: [{ type: 'pie', radius: ['40%','70%'], data: values.map(v => ({ name: v.value, value: v.count })) }] };
+        ? { grid: { left: 45, right: 20, bottom: 75, containLabel: true }, tooltip: { trigger: 'axis' }, xAxis: { type: 'category', data: values.map(value => value.value), axisLabel: { color: theme.text3, rotate: 25 } }, yAxis: { type: 'value', name: 'Records', ...axis }, series: [{ type: 'bar', data: values.map(value => value.count), itemStyle: { color: theme.accent } }] }
+        : { tooltip: { trigger: 'item' }, legend: { bottom: 0, textStyle: { color: theme.text2 } }, series: [{ type: 'pie', radius: ['40%', '70%'], data: values.map(value => ({ name: value.value, value: value.count })) }] };
     }
     if (mode === 'scatter') {
-      const points = data.numeric_sample.filter(r => r[x] !== null && r[y] !== null).map(r => [r[x],r[y]]);
-      return { tooltip: { trigger: 'item' }, xAxis: { type: 'value', name: x, ...axis }, yAxis: { type: 'value', name: y, ...axis }, series: [{ type: 'scatter', data: points, symbolSize: 6, itemStyle: { color: t.accent, opacity: 0.55 } }] };
+      const points = data.numeric_sample.filter(row => row[x] !== null && row[y] !== null).map(row => [row[x], row[y]]);
+      return { tooltip: { trigger: 'item' }, xAxis: { type: 'value', name: x, ...axis }, yAxis: { type: 'value', name: y, ...axis }, series: [{ type: 'scatter', data: points, symbolSize: 6, itemStyle: { color: theme.accent, opacity: 0.55 } }] };
     }
     if (mode === 'heatmap') {
-      const columns = nums.slice(0,12);
+      const columns = nums.slice(0, 12);
       const points: number[][] = [];
-      columns.forEach((a,i) => { points.push([i,i,1]); data.correlations.forEach(p => { if(p.column_x===a && columns.includes(p.column_y)){const j=columns.indexOf(p.column_y);points.push([i,j,p.correlation],[j,i,p.correlation]);} }); });
-      return { tooltip: { position: 'top' }, grid: { left: 100, bottom: 90 }, xAxis: { type: 'category', data: columns, axisLabel: { color: t.text2, rotate: 35 } }, yAxis: { type: 'category', data: columns, axisLabel: { color: t.text2 } }, visualMap: { min: -1, max: 1, calculable: true, orient: 'horizontal', bottom: 0 }, series: [{ type: 'heatmap', data: points }] };
+      columns.forEach((left, i) => {
+        points.push([i, i, 1]);
+        data.correlations.forEach(pair => {
+          if (pair.column_x === left && columns.includes(pair.column_y)) {
+            const j = columns.indexOf(pair.column_y);
+            points.push([i, j, pair.correlation], [j, i, pair.correlation]);
+          }
+        });
+      });
+      return { tooltip: { position: 'top' }, grid: { left: 100, bottom: 90 }, xAxis: { type: 'category', data: columns, axisLabel: { color: theme.text2, rotate: 35 } }, yAxis: { type: 'category', data: columns, axisLabel: { color: theme.text2 } }, visualMap: { min: -1, max: 1, calculable: true, orient: 'horizontal', bottom: 0 }, series: [{ type: 'heatmap', data: points }] };
+    }
+    if ((mode === 'line' || mode === 'area') && dateSeries) {
+      return {
+        tooltip: { trigger: 'axis' }, grid: { left: 55, right: 25, top: 25, bottom: 65, containLabel: true },
+        xAxis: { type: 'category', boundaryGap: false, data: dateSeries.points.map(point => point.period.slice(0, 10)), name: dateSeries.interval, axisLabel: { color: theme.text3, rotate: 25 } },
+        yAxis: { type: 'value', name: aggregate === 'count' ? 'Records' : x, ...axis },
+        series: [{ type: 'line', smooth: true, data: dateSeries.points.map(point => point[aggregate]), showSymbol: dateSeries.points.length < 40, areaStyle: mode === 'area' ? { opacity: 0.22 } : undefined, itemStyle: { color: theme.accent } }],
+      };
+    }
+    if (mode === 'groupedBar' && grouped) {
+      return {
+        tooltip: { trigger: 'axis' }, grid: { left: 60, right: 20, bottom: 85, containLabel: true },
+        xAxis: { type: 'category', data: grouped.groups.map(group => group.category), axisLabel: { color: theme.text3, rotate: 25 } },
+        yAxis: { type: 'value', name: aggregate === 'count' ? 'Records' : x, ...axis },
+        series: [{ type: 'bar', data: grouped.groups.map(group => group[aggregate]), itemStyle: { color: theme.accent } }],
+      };
+    }
+    if (mode === 'categoryBox' && grouped) {
+      return {
+        tooltip: { trigger: 'item' }, grid: { left: 60, right: 20, bottom: 85, containLabel: true },
+        xAxis: { type: 'category', data: grouped.groups.map(group => group.category), axisLabel: { color: theme.text3, rotate: 25 } },
+        yAxis: { type: 'value', name: x, ...axis },
+        series: [{ type: 'boxplot', data: grouped.groups.map(group => group.box), itemStyle: { color: theme.surface, borderColor: theme.accent } }],
+      };
     }
     return {};
-  }, [mode,dist,summary,category,x,y,data,nums]);
+  }, [mode, dist, summary, category, x, y, data.numeric_sample, data.correlations, nums, dateSeries, grouped, aggregate]);
+
   if (!modes.length) return null;
   const cls = 'mt-1 w-full rounded border border-border bg-surface-2 px-3 py-2 text-sm text-text';
-  return <Card instrument><CardHeader title="Smart visualization explorer" subtitle="Chart options adapt to the available column types."/><CardBody>
-    <p className="mb-3 text-xs text-text-3">Suggested for this dataset: {nums.length > 1 ? 'Scatter plot (two numeric columns)' : cats.length ? 'Category bar chart (categorical columns)' : 'Histogram (numeric distribution)'}</p>
-    <div className="grid gap-3 sm:grid-cols-3">
-      <label className="text-xs text-text-2">Chart type<select className={cls} value={mode} onChange={e=>setMode(e.target.value as Mode)}>{modes.map(m=><option key={m} value={m}>{({histogram:'Histogram',boxplot:'Box plot',bar:'Category bar',donut:'Donut',scatter:'Scatter plot',heatmap:'Correlation heatmap'})[m]}</option>)}</select></label>
-      {['histogram','boxplot','scatter'].includes(mode) && <label className="text-xs text-text-2">X column<select className={cls} value={x} onChange={e=>setX(e.target.value)}>{nums.map(v=><option key={v}>{v}</option>)}</select></label>}
-      {mode==='scatter' && <label className="text-xs text-text-2">Y column<select className={cls} value={y} onChange={e=>setY(e.target.value)}>{nums.filter(v=>v!==x).map(v=><option key={v}>{v}</option>)}</select></label>}
-      {['bar','donut'].includes(mode) && <label className="text-xs text-text-2">Category column<select className={cls} value={cat} onChange={e=>setCat(e.target.value)}>{cats.map(v=><option key={v}>{v}</option>)}</select></label>}
-      {mode==='histogram' && <label className="text-xs text-text-2">Bins<select className={cls} value={bins} onChange={e=>onBinsChange(Number(e.target.value))}>{[5,10,15,20,30,40,50].map(v=><option key={v}>{v}</option>)}</select></label>}
-    </div>
-    <EChart option={option} height={360} ariaLabel={mode+' chart'}/>
-    <p className="mt-2 text-xs text-text-3">{mode==='scatter' ? 'Scatter uses up to 1,000 actual rows; records missing either value are excluded.' : mode==='heatmap' ? 'Pearson correlation for up to 12 numeric columns.' : mode==='bar'||mode==='donut' ? 'Actual frequency counts for the most common category values.' : mode==='boxplot' ? 'Five-number summary: minimum, Q1, median, Q3 and maximum.' : 'Actual frequency distribution of the selected numeric column.'}</p>
-    {summary && ['histogram','boxplot','scatter'].includes(mode) && <p className="mt-2 text-xs text-text-2">{x}: mean {summary.mean ?? '—'} · median {summary.median ?? '—'} · valid rows {summary.count}</p>}
-  </CardBody></Card>;
+  const recommendation = dates.length && nums.length ? 'Line or area: compare a numeric measure over time.' : cats.length && nums.length ? 'Grouped bar or box plot: compare a numeric measure across categories.' : nums.length > 1 ? 'Scatter or correlation heatmap: inspect relationships between numeric measures.' : cats.length ? 'Bar or donut: compare category frequencies.' : 'Histogram or box plot: inspect a numeric distribution.';
+
+  return <Card instrument>
+    <CardHeader title="Smart visualization explorer" subtitle="Chart options adapt to the selected dataset and column types." />
+    <CardBody>
+      <p className="mb-3 text-xs text-text-3">{recommendation}</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="text-xs text-text-2">Chart type
+          <select className={cls} value={mode} onChange={event => setMode(event.target.value as Mode)}>
+            {modes.map(item => <option key={item} value={item}>{({
+              histogram: 'Histogram', boxplot: 'Box plot', bar: 'Category bar', donut: 'Donut',
+              scatter: 'Scatter plot', heatmap: 'Correlation heatmap', line: 'Time trend (line)',
+              area: 'Time trend (area)', groupedBar: 'Grouped comparison (bar)', categoryBox: 'Category comparison (box plot)',
+            })[item]}</option>)}
+          </select>
+        </label>
+        {['histogram', 'boxplot', 'scatter', 'line', 'area', 'groupedBar', 'categoryBox'].includes(mode) && <label className="text-xs text-text-2">Numeric column
+          <select className={cls} value={x} onChange={event => setX(event.target.value)}>{nums.map(value => <option key={value}>{value}</option>)}</select>
+        </label>}
+        {mode === 'scatter' && <label className="text-xs text-text-2">Y column
+          <select className={cls} value={y} onChange={event => setY(event.target.value)}>{nums.filter(value => value !== x).map(value => <option key={value}>{value}</option>)}</select>
+        </label>}
+        {['bar', 'donut', 'groupedBar', 'categoryBox'].includes(mode) && <label className="text-xs text-text-2">Category column
+          <select className={cls} value={cat} onChange={event => setCat(event.target.value)}>{cats.map(value => <option key={value}>{value}</option>)}</select>
+        </label>}
+        {['line', 'area'].includes(mode) && <label className="text-xs text-text-2">Date column
+          <select className={cls} value={date} onChange={event => setDate(event.target.value)}>{dates.map(value => <option key={value}>{value}</option>)}</select>
+        </label>}
+        {['line', 'area', 'groupedBar'].includes(mode) && <label className="text-xs text-text-2">Aggregation
+          <select className={cls} value={aggregate} onChange={event => setAggregate(event.target.value as Aggregate)}>
+            <option value="sum">Sum</option><option value="mean">Average</option><option value="count">Count</option>
+          </select>
+        </label>}
+        {mode === 'histogram' && <label className="text-xs text-text-2">Histogram bins
+          <select className={cls} value={bins} onChange={event => onBinsChange(Number(event.target.value))}>{[5, 10, 15, 20, 30, 40, 50].map(value => <option key={value}>{value}</option>)}</select>
+        </label>}
+      </div>
+      {(mode === 'line' || mode === 'area') && !dateSeries && <p className="mt-3 text-xs text-text-3">No usable date-and-number series was found for this selection.</p>}
+      {(['groupedBar', 'categoryBox'].includes(mode)) && !grouped && <p className="mt-3 text-xs text-text-3">No category-and-number groups are available for this selection.</p>}
+      <EChart option={option} height={360} ariaLabel={mode + ' chart'} />
+      <p className="mt-2 text-xs text-text-3">
+        {mode === 'scatter' ? 'Scatter uses up to 1,000 actual rows; rows missing either value are excluded.' :
+          mode === 'heatmap' ? 'Pearson correlation for up to 12 numeric columns. Diagonal values are 1.' :
+          mode === 'bar' || mode === 'donut' ? 'Actual frequency counts for the most common category values.' :
+          mode === 'boxplot' ? 'Five-number summary: minimum, Q1, median, Q3 and maximum.' :
+          mode === 'line' || mode === 'area' ? 'Actual values aggregated by ' + (dateSeries?.interval ?? 'date interval') + '; choose sum, average or count.' :
+          mode === 'groupedBar' ? 'Actual numeric aggregates for the most frequent categories; choose sum, average or count.' :
+          mode === 'categoryBox' ? 'Five-number summaries calculated separately for each category.' :
+          'Actual frequency distribution of the selected numeric column.'}
+      </p>
+      {summary && ['histogram', 'boxplot', 'scatter'].includes(mode) && <p className="mt-2 text-xs text-text-2">{x}: mean {summary.mean ?? '—'} · median {summary.median ?? '—'} · valid rows {summary.count}</p>}
+    </CardBody>
+  </Card>;
 }
