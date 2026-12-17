@@ -112,7 +112,12 @@ def test_apply_cleaning_success(tmp_path, monkeypatch):
     with patch(
         "app.services.cleaning.get_connection",
         return_value=connection
-    ):
+    ), patch(
+        "app.services.cleaning.get_saved_domain",
+        return_value={"domain": "enterprise", "detection_method": "automatic"}
+    ), patch(
+        "app.services.cleaning.save_domain"
+    ) as mock_save_domain:
         result = cleaning.apply_cleaning(
             dataset_id="dataset_test",
             file_path="dummy.csv",
@@ -120,7 +125,10 @@ def test_apply_cleaning_success(tmp_path, monkeypatch):
             approved_ids=["fill_missing:Sales"]
         )
 
-    # Check returned metadata.
+    # Check returned metadata and inherited domain.
+    mock_save_domain.assert_called_once_with(
+        result["cleaned_id"], "enterprise", "inherited"
+    )
     assert result["source_dataset_id"] == "dataset_test"
     assert result["file_format"] == "csv"
     assert result["original_rows"] == 3
@@ -142,3 +150,59 @@ def test_apply_cleaning_success(tmp_path, monkeypatch):
     # Original dataset remains unchanged.
     assert pd.isna(original_df.loc[1, "Sales"])
 
+
+
+
+def test_cleaning_output_is_removed_when_registry_registration_fails(tmp_path, monkeypatch):
+    from unittest.mock import patch
+
+    original_df = pd.DataFrame({"value": [1, 2, 3]})
+    fake_file = tmp_path / "root" / "app" / "services" / "cleaning.py"
+    monkeypatch.setattr(cleaning, "__file__", str(fake_file))
+    monkeypatch.setattr(
+        cleaning, "load_dataset", lambda *args: original_df.copy()
+    )
+
+    def fail_registration(_metadata):
+        raise RuntimeError("registry unavailable")
+
+    monkeypatch.setattr(cleaning, "register_dataset", fail_registration)
+
+    with pytest.raises(RuntimeError, match="registry unavailable"):
+        cleaning.apply_cleaning(
+            dataset_id="source_dataset",
+            file_path="source.csv",
+            file_format="csv",
+            approved_ids=[],
+        )
+
+    output_dir = tmp_path / "root" / "cleaned"
+    assert not output_dir.exists() or list(output_dir.iterdir()) == []
+
+
+def test_get_cleaning_lineage_returns_source_and_cleaned_records():
+    from unittest.mock import MagicMock, patch
+
+    connection = MagicMock()
+    cursor = connection.cursor.return_value
+    cursor.fetchall.return_value = [
+        (
+            "cleaned_123",
+            "source_456",
+            "/data/cleaned/cleaned_123.csv",
+            '[{"proposal_id":"remove_duplicates"}]',
+            "2026-12-17T10:00:00",
+        )
+    ]
+
+    with patch(
+        "app.services.cleaning.get_connection",
+        return_value=connection,
+    ):
+        result = cleaning.get_cleaning_lineage("source_456")
+
+    assert len(result) == 1
+    assert result[0]["cleaned_id"] == "cleaned_123"
+    assert result[0]["source_dataset_id"] == "source_456"
+    assert result[0]["approved_operations"][0]["proposal_id"] == "remove_duplicates"
+    connection.close.assert_called_once()

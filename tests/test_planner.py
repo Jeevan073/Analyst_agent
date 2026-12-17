@@ -390,3 +390,100 @@ def test_planner_handles_top_n_requests(
     assert plan.sort_by == "result"
     assert plan.ascending is ascending
     assert plan.limit == limit
+
+# --------------------------------------------------
+# DATASET PROFILE / QUALITY INTENT ROUTING
+# --------------------------------------------------
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Are there any missing values in the cleaned dataset?",
+        "How many duplicate rows are present?",
+        "Show me the data quality of this dataset.",
+        "Give me a dataset overview.",
+    ],
+)
+def test_planner_routes_dataset_quality_questions_to_profile(question):
+    request = create_sales_request().model_copy(
+        update={"question": question}
+    )
+
+    with patch("ai_agent.planner.generate_response") as mock_generate:
+        plan = create_analysis_plan(request)
+
+    assert plan.intent.value == "profile"
+    assert plan.operation is None
+    mock_generate.assert_not_called()
+
+
+def test_planner_uses_columns_from_an_unfamiliar_enterprise_dataset():
+    request = AgentRequest(
+        question="What is the average delivery duration by traffic condition?",
+        dataset_id="logistics_001",
+        domain=Domain.ENTERPRISE,
+        dataset_profile=DatasetProfile(
+            dataset_id="logistics_001",
+            columns=[
+                DatasetColumn(name="delivery_duration", data_type="float64"),
+                DatasetColumn(name="traffic_condition", data_type="object"),
+            ],
+        ),
+    )
+    data = {
+        "intent": "aggregate",
+        "operation": "mean",
+        "column": "delivery_duration",
+        "group_by": "traffic_condition",
+        "filters": [],
+        "sort_by": None,
+        "ascending": True,
+        "limit": 100,
+        "needs_clarification": False,
+        "clarification_question": None,
+        "assumptions": [],
+    }
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=json.dumps(data),
+    ):
+        plan = create_analysis_plan(request)
+
+    assert plan.column == "delivery_duration"
+    assert plan.group_by == "traffic_condition"
+
+
+
+@pytest.mark.parametrize(
+    ("question", "expected_group"),
+    [
+        ("Average delivery time by traffic level.", "Traffic_Level"),
+        ("Compare average delivery time across time of day.", "Time_of_Day"),
+    ],
+)
+def test_planner_routes_grouped_delivery_statistics_to_aggregate(
+    question,
+    expected_group,
+):
+    request = AgentRequest(
+        question=question,
+        dataset_id="zomato_001",
+        domain=Domain.ENTERPRISE,
+        dataset_profile=DatasetProfile(
+            dataset_id="zomato_001",
+            columns=[
+                DatasetColumn(name="Distance_km", data_type="float64"),
+                DatasetColumn(name="Traffic_Level", data_type="object"),
+                DatasetColumn(name="Time_of_Day", data_type="object"),
+                DatasetColumn(name="Delivery_Time_min", data_type="int64"),
+            ],
+        ),
+    )
+
+    plan = create_analysis_plan(request)
+
+    assert plan.intent.value == "aggregate"
+    assert plan.operation.value == "mean"
+    assert plan.column == "Delivery_Time_min"
+    assert plan.group_by == expected_group

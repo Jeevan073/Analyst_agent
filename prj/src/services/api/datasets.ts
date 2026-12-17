@@ -1,5 +1,6 @@
 /**
  * Dataset API — verified endpoints only.
+ * GET  /api/datasets
  * POST /api/datasets/upload
  * GET  /api/datasets/{id}/profile
  * POST /api/datasets/{id}/domain          (auto detect or manual assign)
@@ -11,14 +12,20 @@
 import type {
   CleaningApplyResponse,
   CleaningProposalsResponse,
+  DatasetListResponse,
   Domain,
   DomainAssignResponse,
   DomainDetectResponse,
   DomainGetResponse,
+  EdaResponse,
   ProfileResponse,
   UploadResponse,
 } from '@/types/api';
-import { apiGet, apiPost, apiPostForm } from './client';
+import { apiDelete, apiGet, apiPost, apiPostForm } from './client';
+
+export function fetchDatasets(): Promise<DatasetListResponse> {
+  return apiGet<DatasetListResponse>('/datasets');
+}
 
 export function uploadDataset(file: File): Promise<UploadResponse> {
   const form = new FormData();
@@ -55,4 +62,16 @@ export function applyCleaning(
   return apiPost<CleaningApplyResponse>(`/datasets/${datasetId}/cleaning/apply`, {
     approved_proposal_ids: approvedProposalIds,
   });
+}
+
+
+/** Permanently delete a dataset from the backend registry and storage. */
+export function deleteDataset(datasetId: string): Promise<{ message: string; dataset_id: string }> {
+  return apiDelete<{ message: string; dataset_id: string }>(`/datasets/${datasetId}`);
+}
+
+
+/** Fetch factual, chart-ready EDA results for the selected dataset. */
+export function fetchEda(datasetId: string, bins = 20): Promise<EdaResponse> {
+  return apiGet<EdaResponse>(`/datasets/${datasetId}/eda?bins=${bins}`);
 }

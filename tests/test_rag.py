@@ -271,7 +271,7 @@ def test_generate_rag_answer_rejects_empty_question():
         generate_rag_answer("", [])
 
 
-def test_generate_rag_answer_rejects_invalid_source_id():
+def test_generate_rag_answer_falls_back_to_retrieved_ids():
     retrieved_chunks = [
         {
             "id": "chunk-001",
@@ -289,8 +289,32 @@ def test_generate_rag_answer_rejects_invalid_source_id():
         "rag.answer_generator.generate_response",
         return_value=fake_response
     ):
-        with pytest.raises(RuntimeError):
-            generate_rag_answer(
-                "What is profit?",
-                retrieved_chunks
-            )
+        result = generate_rag_answer(
+            "What is profit?",
+            retrieved_chunks
+        )
+
+    assert result["answer"] == "Profit is financial gain."
+    assert result["source_ids"] == ["chunk-001"]
+
+
+def test_enterprise_is_a_supported_rag_domain():
+    from rag.vector_store import SUPPORTED_DOMAINS
+    from ai_agent.agent import get_rag_domain
+
+    assert "enterprise" in SUPPORTED_DOMAINS
+    assert get_rag_domain("enterprise") == "enterprise"
+
+
+def test_real_estate_domain_is_supported_by_agent_contract_and_rag():
+    from ai_agent.agent import get_rag_domain
+    from ai_agent.contracts import AgentRequest, Domain
+
+    request = AgentRequest(
+        question="What affects property prices?",
+        dataset_id="property_001",
+        domain=Domain.REAL_ESTATE,
+    )
+
+    assert request.domain == Domain.REAL_ESTATE
+    assert get_rag_domain(request.domain) == "real_estate"

@@ -41,6 +41,15 @@ export const DEMO_PROFILE: ProfileResponse = {
     total_columns: 6,
     duplicate_rows: 1,
     memory_usage_bytes: 5_940,
+    quality: {
+      score: 86,
+      label: 'Rule-based data quality indicator',
+      dimensions: { completeness: 92, uniqueness: 96, formatting: 100 },
+      issues: [
+        { type: 'missing_values', count: 6, message: '6 missing cells need review.' },
+        { type: 'duplicate_rows', count: 1, message: '1 duplicate row detected.' },
+      ],
+    },
     columns: [
       {
         column_name: 'order_date',
@@ -123,6 +132,11 @@ export const DEMO_DOMAIN_GET: DomainGetResponse = {
 export const DEMO_DOMAIN_DETECT: DomainDetectResponse = {
   dataset_id: 'demo_ds_retail',
   suggested_domain: 'sales',
+  candidate_domain: 'sales',
+  confidence: 0.86,
+  is_ambiguous: false,
+  runner_up_domain: 'finance',
+  reason: 'Sales-related columns such as revenue, units sold, region and product category provide the strongest match.',
   detection_method: 'automatic',
   scores: { sales: 6, finance: 1, enterprise: 0, medical: 0 },
   matched_columns: {

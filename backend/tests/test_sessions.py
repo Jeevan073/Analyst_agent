@@ -203,3 +203,40 @@ def test_list_sessions_empty():
     assert result["sessions"] == []
 
     connection.close.assert_called_once()
+
+
+def test_delete_session_deletes_messages_and_session():
+    connection = MagicMock()
+    connection.cursor.return_value.fetchone.return_value = ("sess_123",)
+
+    with patch("app.api.sessions.get_connection", return_value=connection):
+        from app.api.sessions import delete_session
+        result = delete_session("sess_123")
+
+    assert result == {
+        "message": "Session deleted successfully",
+        "session_id": "sess_123",
+    }
+    assert connection.cursor.return_value.execute.call_count == 3
+    statements = [
+        call.args[0]
+        for call in connection.cursor.return_value.execute.call_args_list
+    ]
+    assert any("DELETE FROM session_messages" in statement for statement in statements)
+    assert any("DELETE FROM sessions" in statement for statement in statements)
+    connection.commit.assert_called_once()
+    connection.close.assert_called_once()
+
+
+def test_delete_session_not_found():
+    connection = MagicMock()
+    connection.cursor.return_value.fetchone.return_value = None
+
+    with patch("app.api.sessions.get_connection", return_value=connection):
+        from app.api.sessions import delete_session
+        with pytest.raises(HTTPException) as exc:
+            delete_session("missing_session")
+
+    assert exc.value.status_code == 404
+    connection.rollback.assert_called_once()
+    connection.close.assert_called_once()

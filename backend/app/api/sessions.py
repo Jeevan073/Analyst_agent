@@ -250,5 +250,41 @@ def list_sessions():
     }
 
 
+@router.delete("/{session_id}")
+def delete_session(session_id: str):
+    """Permanently delete one conversation and its saved messages."""
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute(
+            "SELECT session_id FROM sessions WHERE session_id = %s",
+            (session_id,)
+        )
+        if cursor.fetchone() is None:
+            raise HTTPException(status_code=404, detail="Session not found")
+
+        cursor.execute(
+            "DELETE FROM session_messages WHERE session_id = %s",
+            (session_id,)
+        )
+        cursor.execute(
+            "DELETE FROM sessions WHERE session_id = %s",
+            (session_id,)
+        )
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+    return {"message": "Session deleted successfully", "session_id": session_id}
+
+
 # Initialize tables when this module loads
 #initialize_sessions_table()

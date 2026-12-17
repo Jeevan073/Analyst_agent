@@ -25,7 +25,12 @@ DOMAIN_KEYWORDS = {
         "employee", "department", "organization", "project",
         "manager", "team", "performance", "attendance",
         "designation", "branch", "resource", "workforce",
-        "employee_id", "staff", "division", "role"
+        "employee_id", "staff", "division", "role",
+        # Delivery and logistics operations (e.g. food-delivery datasets).
+        "delivery", "delivery_time", "delivery_time_min", "courier",
+        "courier_experience", "courier_experience_yrs", "traffic",
+        "traffic_level", "weather", "vehicle", "vehicle_type",
+        "distance", "distance_km", "fleet", "route", "time_of_day"
     ],
 
     "medical": [
@@ -33,6 +38,15 @@ DOMAIN_KEYWORDS = {
         "hospital", "doctor", "treatment", "blood",
         "clinical", "symptom", "prescription", "medical",
         "patient_id", "drug", "test", "health"
+    ],
+
+    "real_estate": [
+        "suburb", "address", "rooms", "bedroom", "bedroom2",
+        "bathroom", "property", "propertycount", "property_count",
+        "landsize", "land_size", "buildingarea", "building_area",
+        "yearbuilt", "year_built", "councilarea", "council_area",
+        "postcode", "regionname", "region_name", "seller",
+        "seller_g", "distance", "latitude", "longitude"
     ]
 }
 
@@ -49,39 +63,72 @@ def normalize_column(column):
 
 
 def detect_domain(columns):
-    scores = {
-        domain: 0 for domain in VALID_DOMAINS
-    }
+    """Suggest a domain only when the available column evidence is strong enough.
 
-    matched_columns = {
-        domain: [] for domain in VALID_DOMAINS
-    }
+    Confidence is based on the share of domain-specific keyword evidence
+    belonging to the leading domain. Close competing scores are reported as
+    ambiguous instead of silently assigning a potentially incorrect domain.
+    """
+    scores = {domain: 0 for domain in VALID_DOMAINS}
+    matched_columns = {domain: [] for domain in VALID_DOMAINS}
 
     for column in columns:
         normalized = normalize_column(column)
         words = set(normalized.split("_"))
 
         for domain, keywords in DOMAIN_KEYWORDS.items():
-
             matches = [
                 keyword for keyword in keywords
-                if keyword in words
-                or keyword == normalized
+                if keyword in words or keyword == normalized
             ]
-
             if matches:
+                # Count a column once per matched keyword, while retaining
+                # the actual source column names for explainability.
                 scores[domain] += len(matches)
                 matched_columns[domain].append(str(column))
 
-    best_domain = max(scores, key=scores.get)
+    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    best_domain, best_score = ranked[0]
+    second_domain, second_score = ranked[1] if len(ranked) > 1 else ("unknown", 0)
+    total_score = sum(scores.values())
 
-    if scores[best_domain] == 0:
-        best_domain = "unknown"
+    confidence = round(best_score / total_score, 4) if total_score else 0.0
+    margin = best_score - second_score
+    ambiguous = (
+        best_score > 0
+        and second_score > 0
+        and margin <= max(1, round(best_score * 0.15))
+    )
+
+    # A single weak keyword is not enough to classify a dataset reliably.
+    insufficient_evidence = best_score < 2
+    suggested_domain = (
+        best_domain
+        if best_score > 0 and not ambiguous and not insufficient_evidence
+        else "unknown"
+    )
+
+    if total_score == 0:
+        reason = "No domain-specific columns were detected."
+    elif insufficient_evidence:
+        reason = "Not enough domain-specific column evidence; choose a domain manually."
+    elif ambiguous:
+        reason = (
+            f"Evidence is split between {best_domain} and {second_domain}; "
+            "choose a domain manually."
+        )
+    else:
+        reason = f"{best_domain} has the strongest column evidence."
 
     return {
-        "suggested_domain": best_domain,
+        "suggested_domain": suggested_domain,
+        "candidate_domain": best_domain if best_score else "unknown",
+        "confidence": confidence,
+        "is_ambiguous": ambiguous,
+        "runner_up_domain": second_domain if second_score else None,
+        "reason": reason,
         "scores": scores,
-        "matched_columns": matched_columns
+        "matched_columns": matched_columns,
     }
 
 

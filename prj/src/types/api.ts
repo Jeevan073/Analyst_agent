@@ -5,9 +5,9 @@
  * Do not add fields the backend does not return.
  */
 
-export type Domain = 'sales' | 'finance' | 'enterprise' | 'medical';
+export type Domain = 'sales' | 'finance' | 'enterprise' | 'medical' | 'real_estate';
 
-export const DOMAINS: Domain[] = ['sales', 'finance', 'enterprise', 'medical'];
+export const DOMAINS: Domain[] = ['sales', 'finance', 'enterprise', 'medical', 'real_estate'];
 
 /* ---------------- Dataset upload ---------------- */
 
@@ -19,6 +19,11 @@ export interface DatasetMetadata {
   file_size: number;
   file_path: string;
   uploaded_at: string;
+}
+
+export interface DatasetListResponse {
+  total_datasets: number;
+  datasets: DatasetMetadata[];
 }
 
 export interface UploadResponse {
@@ -44,6 +49,16 @@ export interface DatasetProfile {
   total_columns: number;
   duplicate_rows: number;
   memory_usage_bytes: number;
+  quality: {
+    score: number;
+    label: string;
+    dimensions: {
+      completeness: number;
+      uniqueness: number;
+      formatting: number;
+    };
+    issues: { type: string; count: number; message: string }[];
+  };
   columns: ProfileColumn[];
   preview: Record<string, string>[];
 }
@@ -61,6 +76,11 @@ export interface ProfileResponse {
 export interface DomainDetectResponse {
   dataset_id: string;
   suggested_domain: Domain | 'unknown';
+  candidate_domain: Domain | 'unknown';
+  confidence: number;
+  is_ambiguous: boolean;
+  runner_up_domain: Domain | null;
+  reason: string;
   detection_method: 'automatic';
   scores: Partial<Record<Domain, number>>;
   matched_columns: Partial<Record<Domain, string[]>>;
@@ -111,6 +131,7 @@ export interface CleaningChange {
 }
 
 export interface CleaningApplyResponse {
+  dataset?: DatasetMetadata;
   cleaned_id: string;
   source_dataset_id: string;
   cleaned_file: string;
@@ -293,4 +314,52 @@ export interface ExportResponse {
 export interface HealthResponse {
   status: string;
   service: string;
+}
+
+
+/* ---------------- Exploratory data analysis ---------------- */
+
+export interface EdaResponse {
+  dataset_id: string;
+  filename: string;
+  row_count: number;
+  column_count: number;
+  numeric_column_count: number;
+  categorical_column_count: number;
+  identifier_columns: string[];
+  identifier_column_count: number;
+  missing_cell_count: number;
+  duplicate_row_count: number;
+  numeric_summary: {
+    column: string; count: number; missing: number;
+    mean: number | null; median: number | null; std: number | null;
+    min: number | null; q1: number | null; q3: number | null;
+    max: number | null; skewness: number | null;
+  }[];
+  categorical_summary: {
+    column: string; count: number; missing: number; unique: number;
+    top_values: { value: string; count: number }[];
+  }[];
+  distributions: Record<string, {
+    type: 'histogram'; bins: { from: number | null; to: number | null; count: number }[];
+  }>;
+  outlier_summary: {
+    column: string; method: string; lower_bound: number | null;
+    upper_bound: number | null; outlier_count: number; outlier_percentage: number;
+  }[];
+  correlations: { column_x: string; column_y: string; correlation: number }[];
+  numeric_sample: Record<string, number | null>[];
+  date_columns: string[];
+  date_numeric_series: {
+    date_column: string; value_column: string; interval: 'day' | 'week' | 'month';
+    points: { period: string; sum: number | null; mean: number | null; median: number | null; min: number | null; max: number | null; count: number }[];
+  }[];
+  grouped_comparisons: {
+    category_column: string; value_column: string;
+    groups: {
+      category: string; sum: number | null; mean: number | null; median: number | null;
+      min: number | null; max: number | null; count: number;
+      box: [number | null, number | null, number | null, number | null, number | null];
+    }[];
+  }[];
 }

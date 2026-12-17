@@ -2,11 +2,18 @@
 import json
 from pathlib import Path
 from uuid import uuid4
+from datetime import datetime, timezone
 
 import pandas as pd
 
 from app.services.profiling import load_dataset
 from app.storage.database import get_connection
+from app.storage.dataset_registry import register_dataset, delete_dataset
+from app.services.domain_detection import (
+    get_saved_domain,
+    detect_domain,
+    save_domain,
+)
 
 
 def initialize_cleaning_table():
@@ -31,6 +38,35 @@ def initialize_cleaning_table():
         connection.rollback()
         raise
 
+    finally:
+        cursor.close()
+        connection.close()
+
+
+
+def get_cleaning_lineage(dataset_id):
+    """Return cleaning runs where this dataset is either the source or output."""
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT cleaned_id, source_dataset_id, file_path,
+                   approved_proposals, created_at
+            FROM cleaning_runs
+            WHERE source_dataset_id = %s OR cleaned_id = %s
+            ORDER BY created_at DESC
+        """, (dataset_id, dataset_id))
+        rows = cursor.fetchall()
+        return [
+            {
+                "cleaned_id": row[0],
+                "source_dataset_id": row[1],
+                "file_path": row[2],
+                "approved_operations": json.loads(row[3] or "[]"),
+                "created_at": row[4],
+            }
+            for row in rows
+        ]
     finally:
         cursor.close()
         connection.close()
@@ -105,7 +141,7 @@ def generate_cleaning_proposals(file_path, file_format):
     }
 
 
-def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
+def apply_cleaning(dataset_id, file_path, file_format, approved_ids, original_filename=None):
     df = load_dataset(file_path, file_format).copy()
 
     available = generate_cleaning_proposals(
@@ -197,43 +233,86 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids):
     else:
         raise ValueError("Unsupported file format")
 
-    # Save cleaning run metadata in PostgreSQL
-    connection = get_connection()
-    cursor = connection.cursor()
+    # Register the cleaned output as a first-class dataset so profiling,
+    # preview, domain detection, and analytics operate on the cleaned data.
+    cleaned_metadata = {
+        "dataset_id": cleaned_id,
+        "original_filename": f"cleaned_{Path(original_filename or file_path).name}",
+        "stored_filename": output_path.name,
+        "file_format": file_format,
+        "file_size": output_path.stat().st_size,
+        "file_path": str(output_path),
+        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+    }
 
+    # Preserve the source domain on every cleaned version. If the source has
+    # no saved domain yet, attempt detection against the source dataset first.
+    # This keeps the analyst domain aligned across multi-step cleaning lineage.
+    source_domain = get_saved_domain(dataset_id)
+    if source_domain is None:
+        # Reuse the dataframe already loaded for cleaning. This avoids a
+        # second file read and keeps domain inheritance independent of the
+        # domain service's file-loading implementation.
+        detected = detect_domain(df.columns)
+        if detected["suggested_domain"] != "unknown":
+            save_domain(dataset_id, detected["suggested_domain"], "automatic")
+            source_domain = get_saved_domain(dataset_id)
+
+    # Register the cleaned dataset and its lineage as one logical operation.
+    # These writes use separate connections, so compensate explicitly if the
+    # cleaning-history insert fails after the dataset registry insert commits.
+    registered = False
     try:
-        cursor.execute("""
-            INSERT INTO cleaning_runs (
-                cleaned_id,
-                source_dataset_id,
-                file_path,
-                approved_proposals
-            )
-            VALUES (%s, %s, %s, %s)
-        """, (
-            cleaned_id,
-            dataset_id,
-            str(output_path),
-            json.dumps(changes)
-        ))
+        register_dataset(cleaned_metadata)
+        registered = True
 
-        connection.commit()
+        if source_domain is not None:
+            save_domain(cleaned_id, source_domain["domain"], "inherited")
+
+        connection = get_connection()
+        cursor = connection.cursor()
+        try:
+            cursor.execute("""
+                INSERT INTO cleaning_runs (
+                    cleaned_id,
+                    source_dataset_id,
+                    file_path,
+                    approved_proposals
+                )
+                VALUES (%s, %s, %s, %s)
+            """, (
+                cleaned_id,
+                dataset_id,
+                str(output_path),
+                json.dumps(changes)
+            ))
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            cursor.close()
+            connection.close()
 
     except Exception:
-        connection.rollback()
+        # Best-effort compensation: never leave a partially registered
+        # cleaned dataset or generated file after a failed cleaning run.
+        if registered:
+            try:
+                delete_dataset(cleaned_id)
+            except Exception:
+                pass
+        output_path.unlink(missing_ok=True)
         raise
-
-    finally:
-        cursor.close()
-        connection.close()
 
     return {
         "cleaned_id": cleaned_id,
         "source_dataset_id": dataset_id,
+        "dataset": cleaned_metadata,
         "cleaned_file": output_path.name,
         "file_format": file_format,
         "original_rows": len(load_dataset(file_path, file_format)),
         "cleaned_rows": len(df),
         "approved_operations": changes,
-        "message": "Cleaned dataset saved separately. Original file preserved."
+        "message": "Cleaned dataset registered successfully. Original file preserved."
     }

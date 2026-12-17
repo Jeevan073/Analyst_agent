@@ -9,6 +9,7 @@ class Domain(str, Enum):
     FINANCE = "finance"
     ENTERPRISE = "enterprise"
     MEDICAL = "medical"
+    REAL_ESTATE = "real_estate"
 
 
 class Intent(str, Enum):

@@ -9,6 +9,7 @@ from app.api.profile import router as profile_router
 from app.api.domain import router as domain_router
 from app.api.cleaning import router as cleaning_router
 from app.api.analytics import router as analytics_router
+from app.api.eda import router as eda_router
 from app.api.exports import router as exports_router
 from app.api.sessions import router as sessions_router
 
@@ -51,6 +52,7 @@ app.include_router(profile_router)
 app.include_router(domain_router)
 app.include_router(cleaning_router)
 app.include_router(analytics_router)
+app.include_router(eda_router)
 app.include_router(exports_router)
 app.include_router(sessions_router)
 app.include_router(agent_router)

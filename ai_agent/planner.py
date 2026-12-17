@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from ai_agent.contracts import (
     AgentRequest,
     AnalysisPlan,
+    Intent,
 )
 
 from ai_agent.llm_client import generate_response
@@ -337,6 +338,33 @@ def create_analysis_plan(
     The analytics backend performs calculations.
     """
 
+    # Route deterministic dataset-quality questions directly to profiling.
+    # These questions need factual profile metadata, not LLM interpretation
+    # or a knowledge-base lookup.
+    question = request.question.lower()
+    profile_only_phrases = (
+        "missing value", "missing values", "null value", "null values",
+        "duplicate row", "duplicate rows", "duplicate record",
+        "data quality", "dataset profile", "profile the dataset",
+        "dataset overview", "column types", "data types",
+        "numerical", "numeric", "categorical",
+    )
+    is_profile_question = any(
+        phrase in question for phrase in profile_only_phrases
+    )
+    asks_for_descriptive_stats = any(
+        phrase in question
+        for phrase in ("minimum", "maximum", "average", "mean", "min", "max")
+    )
+    asks_for_grouping = any(
+        phrase in question
+        for phrase in (" by ", " per ", "for each", "grouped by", " across ")
+    )
+    if is_profile_question or (
+        asks_for_descriptive_stats and not asks_for_grouping
+    ):
+        return AnalysisPlan(intent=Intent.PROFILE)
+
     # Extract available dataset columns
     columns: list[str] = []
 
@@ -346,6 +374,34 @@ def create_analysis_plan(
             item.name
             for item in request.dataset_profile.columns
         ]
+
+    # Deterministically route grouped descriptive-stat questions to analytics.
+    # This prevents the LLM from mistaking a grouped average for a profile lookup.
+    grouped_stat = any(term in question for term in ("average", "mean", "minimum", "maximum", "min", "max"))
+    grouping_requested = any(term in question for term in (" by ", " per ", "for each", "grouped by", " across "))
+    if grouped_stat and grouping_requested and request.dataset_profile:
+        profile_columns = request.dataset_profile.columns
+        normalized_question = question.replace("_", " ")
+        matched_metric = None
+        matched_group = None
+        for item in profile_columns:
+            name = item.name
+            tokens = [t for t in name.lower().replace("_", " ").split() if t not in {"min", "max", "km", "yrs", "id", "of"}]
+            dtype = str(item.data_type or "").lower()
+            is_numeric = any(t in dtype for t in ("int", "float", "double", "decimal", "numeric"))
+            if tokens and all(token in normalized_question for token in tokens):
+                if is_numeric and matched_metric is None:
+                    matched_metric = name
+                elif not is_numeric and matched_group is None:
+                    matched_group = name
+        if matched_metric and matched_group:
+            operation = "mean" if any(t in question for t in ("average", "mean")) else ("min" if "min" in question or "minimum" in question else "max")
+            return AnalysisPlan(
+                intent=Intent.AGGREGATE,
+                operation=operation,
+                column=matched_metric,
+                group_by=matched_group,
+            )
 
     # Build prompt
     user_prompt = f"""

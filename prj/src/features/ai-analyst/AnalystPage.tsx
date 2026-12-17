@@ -3,16 +3,16 @@
  * Uses the verified POST /api/agent/analyze endpoint plus the sessions API
  * for history. In Demo Mode, canned fixtures are used and always labeled.
  *
- * The agent supports 'aggregate' and 'profile' intents. Unsupported intents
- * (trend/compare/chart/clean) surface the backend's honest error message.
+ * The agent supports aggregate, grouped trend, category comparison and profile
+ * analysis. Unsupported chart-generation and cleaning intents remain explicit.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { analyzeWithAgent } from '@/services/api/agent';
-import { createSession, fetchSessionHistory, listSessions, saveMessage } from '@/services/api/sessions';
-import { fetchProfile } from '@/services/api/datasets';
+import { createSession, deleteSession, fetchSessionHistory, listSessions, saveMessage } from '@/services/api/sessions';
+import { fetchProfile, getDomain } from '@/services/api/datasets';
 import { effectiveMode } from '@/services/api/mode';
 import { demoAgentResponse } from '@/services/api/demo/fixtures';
 import { normalizeAgentResults } from '@/services/api/normalizers';
@@ -26,14 +26,119 @@ import { useToast } from '@/components/common/Toast';
 import { AgentMessage } from './AgentMessage';
 import type { ChatTurn } from './types';
 
-const SUGGESTIONS = [
-  'What is the total sales?',
-  'Show sales by region',
-  'Which product categories generate the highest revenue?',
-  'Compare profit across categories',
-  'What is the average revenue?',
-  'How many rows are in the dataset?',
-];
+function buildSuggestions(
+  _domain: Domain | null,
+  profile: ProfileResponse | undefined,
+): string[] {
+  const columns = profile?.profile.columns ?? [];
+  if (!columns.length) {
+    return [
+      'Give me an overview of this dataset.',
+      'Are there any missing values or duplicate rows?',
+      'Which columns are numerical, categorical and date fields?',
+    ];
+  }
+
+  type Column = (typeof columns)[number];
+  const totalRows = profile?.profile.total_rows ?? 0;
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const tokens = (value: string) => normalize(value).split('_').filter(Boolean);
+  const isNumericType = (type: string) => /int|float|double|decimal|numeric|number|long|short/i.test(type);
+  const isDateColumn = (column: Column) =>
+    /date|timestamp|datetime/i.test(column.data_type) ||
+    tokens(column.column_name).some((token) => ['date', 'datetime', 'timestamp'].includes(token));
+  const isIdentifier = (column: Column) => {
+    const nameTokens = tokens(column.column_name);
+    const explicitId = nameTokens.some((token) =>
+      ['id', 'uuid', 'guid', 'index', 'serial', 'row_number'].includes(token),
+    );
+    const nearUnique = totalRows > 0 &&
+      column.unique_values / totalRows >= 0.98 &&
+      column.unique_values > 20;
+    return explicitId || (nearUnique && /code|number|key|ref/i.test(column.column_name));
+  };
+
+  const usable = columns.filter((column) => !isIdentifier(column));
+  const numericColumns = usable.filter((column) =>
+    isNumericType(column.data_type) && column.unique_values > 1,
+  );
+  const dateColumns = usable.filter(isDateColumn);
+  const dimensions = usable.filter((column) =>
+    !isNumericType(column.data_type) && !isDateColumn(column) && column.unique_values > 1,
+  );
+
+  // Rank fields by broadly reusable analytical roles, not by a named industry.
+  // Outcome/measure terms outrank identifiers, descriptive attributes and
+  // supporting context such as age or experience.
+  const metricScore = (column: Column) => {
+    const name = tokens(column.column_name);
+    let score = 0;
+    if (name.some((token) => ['amount', 'value', 'revenue', 'sales', 'profit', 'price', 'cost', 'salary', 'income', 'total', 'balance'].includes(token))) score += 35;
+    if (name.some((token) => ['duration', 'time', 'score', 'rating', 'rate', 'percentage', 'percent', 'quantity', 'volume', 'count', 'weight'].includes(token))) score += 25;
+    if (name.some((token) => ['distance', 'experience', 'age', 'year', 'latitude', 'longitude', 'id', 'index'].includes(token))) score -= 15;
+    if (name.some((token) => ['target', 'outcome', 'result', 'performance', 'delivery', 'response', 'completion', 'elapsed', 'turnaround'].includes(token))) score += 15;
+    if (name.some((token) => ['preparation', 'setup', 'input', 'initial', 'planned'].includes(token))) score -= 5;
+    const cardinality = totalRows
+      ? column.unique_values / totalRows
+      : 0;
+    if (cardinality > 0.9 && column.unique_values > 30) score -= 5;
+    if (column.missing_percentage > 50) score -= 8;
+    return score;
+  };
+  const metrics = [...numericColumns].sort((a, b) => metricScore(b) - metricScore(a));
+  const primaryMetric = metrics[0];
+  const secondaryMetric = metrics.find((column) => column.column_name !== primaryMetric?.column_name);
+
+  const dimensionScore = (column: Column) => {
+    const name = tokens(column.column_name);
+    let score = 0;
+    if (name.some((token) => ['category', 'type', 'group', 'segment', 'region', 'department', 'status', 'class', 'level', 'channel', 'mode', 'team', 'tier'].includes(token))) score += 20;
+    if (name.some((token) => ['name', 'description', 'comment', 'address', 'email', 'phone'].includes(token))) score -= 12;
+    const count = column.unique_values;
+    // Prefer dimensions with enough groups to compare, but avoid free-text
+    // columns with hundreds/thousands of distinct values.
+    if (count >= 2 && count <= 20) score += 12;
+    else if (count <= 50) score += 4;
+    else score -= 15;
+    if (column.missing_percentage > 50) score -= 8;
+    return score;
+  };
+  const rankedDimensions = [...dimensions].sort((a, b) => dimensionScore(b) - dimensionScore(a));
+  const primaryDimension = rankedDimensions[0];
+  const secondaryDimension = rankedDimensions.find((column) => column.column_name !== primaryDimension?.column_name);
+  const primaryDate = dateColumns[0];
+
+  const prompts = [
+    'Give me an overview of this dataset.',
+    'Are there any missing values or duplicate rows?',
+    'Which columns are numerical, categorical and date fields?',
+  ];
+
+  if (primaryMetric) {
+    prompts.push(`Summarize ${primaryMetric.column_name} with its average, minimum and maximum.`);
+  } else if (primaryDimension) {
+    prompts.push(`Show the distribution of records across ${primaryDimension.column_name}.`);
+  }
+
+  if (primaryMetric && primaryDimension) {
+    prompts.push(`Compare average ${primaryMetric.column_name} across ${primaryDimension.column_name}.`);
+    prompts.push(`Which ${primaryDimension.column_name} has the highest average ${primaryMetric.column_name}?`);
+  } else if (primaryMetric) {
+    prompts.push(`Show the distribution of ${primaryMetric.column_name}.`);
+  } else if (secondaryDimension) {
+    prompts.push(`Compare record counts across ${secondaryDimension.column_name}.`);
+  }
+
+  if (primaryMetric && primaryDate) {
+    prompts.push(`Show how ${primaryMetric.column_name} changes over ${primaryDate.column_name}.`);
+  } else if (secondaryMetric && primaryDimension) {
+    prompts.push(`Compare ${secondaryMetric.column_name} across ${primaryDimension.column_name}.`);
+  } else if (secondaryDimension) {
+    prompts.push(`Show the distribution of records across ${secondaryDimension.column_name}.`);
+  }
+
+  return [...new Set(prompts)].slice(0, 6);
+}
 
 export default function AnalystPage() {
   const { activeDatasetId, datasets } = useDatasetStore();
@@ -47,6 +152,23 @@ export default function AnalystPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const activeDataset = datasets.find((d) => d.dataset_id === activeDatasetId) ?? null;
+
+  const activeProfileQuery = useQuery({
+    queryKey: ['analyst-profile', activeDatasetId],
+    queryFn: () => fetchProfile(activeDatasetId!),
+    enabled: Boolean(activeDatasetId) && !isDemo,
+    staleTime: 60_000,
+  });
+  const activeDomainQuery = useQuery({
+    queryKey: ['analyst-domain', activeDatasetId],
+    queryFn: () => getDomain(activeDatasetId!),
+    enabled: Boolean(activeDatasetId) && !isDemo,
+    staleTime: 60_000,
+  });
+  const suggestions = buildSuggestions(
+    isDemo ? 'sales' : (activeDomainQuery.data?.assigned_domain ?? null),
+    isDemo ? undefined : activeProfileQuery.data,
+  );
 
   // Sessions list (live mode only)
   const sessionsQuery = useQuery({
@@ -184,23 +306,47 @@ export default function AnalystPage() {
         <div className="mt-2 flex-1 space-y-0.5 overflow-y-auto">
           {sessionsQuery.data?.sessions?.length ? (
             sessionsQuery.data.sessions.map((session: SessionSummary) => (
-              <button
+              <div
                 key={session.session_id}
-                onClick={() => {
-                  setSessionId(session.session_id);
-                  setTurns([]);
-                }}
-                className={`w-full rounded-md px-2.5 py-2 text-left text-[13px] transition-colors ${
+                className={`flex w-full items-start gap-1 rounded-md px-2.5 py-2 text-[13px] transition-colors ${
                   sessionId === session.session_id
                     ? 'bg-ai-soft font-medium text-ai'
                     : 'text-text-2 hover:bg-surface-2'
                 }`}
               >
-                <span className="line-clamp-1">{session.title}</span>
-                <span className="mono-readout text-[10px] text-text-3">
-                  {session.message_count} messages
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionId(session.session_id);
+                    setTurns([]);
+                  }}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <span className="block line-clamp-1">{session.title}</span>
+                  <span className="mono-readout text-[10px] text-text-3">
+                    {session.message_count} messages
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete conversation ${session.title}`}
+                  title="Delete conversation"
+                  onClick={() => {
+                    if (!window.confirm(`Delete “${session.title}” and its chat history?`)) return;
+                    deleteSession(session.session_id)
+                      .then(() => {
+                        if (sessionId === session.session_id) {
+                          setSessionId(null);
+                          setTurns([]);
+                        }
+                        queryClient.invalidateQueries({ queryKey: ['sessions'] });
+                        toast('Conversation deleted.', 'success');
+                      })
+                      .catch((error) => toast(error instanceof Error ? error.message : 'Could not delete conversation.', 'error'));
+                  }}
+                  className="shrink-0 rounded px-1 text-text-3 hover:bg-caution-soft hover:text-caution"
+                >×</button>
+              </div>
             ))
           ) : (
             <p className="px-2.5 py-2 text-[12px] leading-snug text-text-3">
@@ -236,7 +382,7 @@ export default function AnalystPage() {
               <Link to="/datasets" className="underline">upload one</Link>
             </Badge>
           )}
-          <Badge tone="ai">Agent: aggregate & profile analysis</Badge>
+          <Badge tone="ai">Agent: analytics, trends, comparisons & profile</Badge>
         </div>
 
         {/* Messages */}
@@ -247,7 +393,7 @@ export default function AnalystPage() {
               description="The agent plans an analysis, runs it through the analytics engine, and returns structured numbers — never invented ones."
               action={
                 <div className="flex max-w-lg flex-wrap justify-center gap-1.5">
-                  {SUGGESTIONS.map((suggestion) => (
+                  {suggestions.map((suggestion) => (
                     <button
                       key={suggestion}
                       onClick={() => submit(suggestion)}
@@ -287,7 +433,7 @@ export default function AnalystPage() {
                 }}
                 placeholder={
                   activeDatasetId
-                    ? 'e.g. What is the total sales? Show sales by region…'
+                    ? 'e.g. Show the average of a measure by category…'
                     : 'Select an active dataset first…'
                 }
                 aria-label="Ask the AI analyst a question"
@@ -310,9 +456,8 @@ export default function AnalystPage() {
             </Button>
           </div>
           <p className="mt-1.5 px-1 text-[11px] text-text-3">
-            Numerical values come from the analytics engine's structured results. The agent
-            currently executes aggregate and profile questions; trend/compare questions are
-            acknowledged but not yet executed by the backend.
+            Numerical values come from structured backend results. The agent executes
+            aggregations, grouped trends, category comparisons and dataset-profile questions.
           </p>
         </form>
       </div>

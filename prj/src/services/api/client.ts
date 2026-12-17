@@ -95,3 +95,8 @@ export async function apiDownload(downloadUrl: string, filename: string): Promis
   anchor.remove();
   URL.revokeObjectURL(url);
 }
+
+
+export function apiDelete<T>(path: string, timeoutMs?: number): Promise<T> {
+  return apiFetch<T>(path, { method: 'DELETE' }, timeoutMs);
+}

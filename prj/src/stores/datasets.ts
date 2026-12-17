@@ -1,10 +1,8 @@
 /**
- * Client-side dataset registry.
+ * Client-side dataset registry cache.
  *
- * The backend has no dataset-listing endpoint, so the frontend keeps a
- * registry of datasets uploaded during browser sessions in localStorage.
- * This registry is presentation state only — the backend remains the sole
- * owner of dataset files and metadata.
+ * Neon is the source of truth. localStorage is retained as an offline/startup
+ * cache and is refreshed from GET /api/datasets when the Dataset page opens.
  */
 
 import { create } from 'zustand';
@@ -17,6 +15,7 @@ interface DatasetState {
   datasets: DatasetMetadata[];
   activeDatasetId: string | null;
   register: (dataset: DatasetMetadata) => void;
+  replaceAll: (datasets: DatasetMetadata[]) => void;
   setActive: (datasetId: string | null) => void;
   forget: (datasetId: string) => void;
 }
@@ -61,6 +60,20 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
       /* ignore */
     }
     set({ datasets, activeDatasetId: dataset.dataset_id });
+  },
+  replaceAll: (datasets) => {
+    persist(datasets);
+    const currentActive = get().activeDatasetId;
+    const activeDatasetId = datasets.some((d) => d.dataset_id === currentActive)
+      ? currentActive
+      : (datasets[0]?.dataset_id ?? null);
+    try {
+      if (activeDatasetId) localStorage.setItem(ACTIVE_KEY, activeDatasetId);
+      else localStorage.removeItem(ACTIVE_KEY);
+    } catch {
+      /* ignore */
+    }
+    set({ datasets, activeDatasetId });
   },
   setActive: (datasetId) => {
     try {

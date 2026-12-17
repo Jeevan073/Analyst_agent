@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { applyCleaning, fetchCleaningProposals } from '@/services/api/datasets';
 import { effectiveMode } from '@/services/api/mode';
@@ -19,6 +20,7 @@ import { ErrorState, EmptyState } from '@/components/common/states';
 import { OrbitalLoader } from '@/components/scientific/OrbitalLoader';
 import { useToast } from '@/components/common/Toast';
 import { formatNumber } from '@/utils/format';
+import { useDatasetStore } from '@/stores/datasets';
 
 const ISSUE_META: Record<string, { label: string; tone: 'measure' | 'caution' | 'accent' }> = {
   missing_values: { label: 'Missing values', tone: 'measure' },
@@ -74,6 +76,8 @@ function ProposalRow({
 
 export function CleaningPanel({ datasetId }: { datasetId: string }) {
   const isDemo = effectiveMode() === 'demo';
+  const navigate = useNavigate();
+  const registerDataset = useDatasetStore((state) => state.register);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [approvedIds, setApprovedIds] = useState<Set<string>>(new Set());
@@ -120,6 +124,11 @@ export function CleaningPanel({ datasetId }: { datasetId: string }) {
       );
       queryClient.invalidateQueries({ queryKey: ['profile', datasetId] });
       queryClient.invalidateQueries({ queryKey: ['cleaning-proposals', datasetId] });
+      queryClient.invalidateQueries({ queryKey: ['datasets'] });
+      if (!isDemo && result.dataset) {
+        registerDataset(result.dataset);
+        navigate(`/datasets/${result.dataset.dataset_id}`);
+      }
     },
     onError: (error) => {
       setConfirmOpen(false);
@@ -277,8 +286,7 @@ export function CleaningPanel({ datasetId }: { datasetId: string }) {
               </div>
             )}
             <p className="mt-3 text-xs leading-relaxed text-text-3">
-              The backend saves cleaned files separately — the original dataset is preserved.
-              Refresh the Profile tab to inspect the source dataset again.
+              The cleaned output is registered as a separate dataset. The original dataset remains unchanged.
             </p>
           </CardBody>
         </Card>
