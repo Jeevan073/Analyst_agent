@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DEMO_DATASETS } from '@/services/api/demo/fixtures';
 import { effectiveMode } from '@/services/api/mode';
-import { fetchDatasets } from '@/services/api/datasets';
+import { deleteDataset, fetchDatasets } from '@/services/api/datasets';
 import { useDatasetStore } from '@/stores/datasets';
 import { Button } from '@/components/common/Button';
 import { Badge, DemoBadge } from '@/components/common/Badge';
@@ -40,6 +40,7 @@ export default function DatasetsPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [upload, setUpload] = useState<UploadState>({ phase: 'idle', progress: 0, message: '' });
+  const [deletingDatasetId, setDeletingDatasetId] = useState<string | null>(null);
 
   const isDemo = effectiveMode() === 'demo';
 
@@ -314,12 +315,28 @@ export default function DatasetsPage() {
                       </Button>
                     )}
                     <button
-                      onClick={() => {
-                        forget(dataset.dataset_id);
-                        toast(`Removed ${dataset.original_filename} from this browser's cached list`);
+                      disabled={deletingDatasetId === dataset.dataset_id}
+                      onClick={async () => {
+                        const confirmed = window.confirm(
+                          `Permanently delete "${dataset.original_filename}" from the backend? This also removes its stored file. This cannot be undone.`,
+                        );
+                        if (!confirmed) return;
+                        setDeletingDatasetId(dataset.dataset_id);
+                        try {
+                          await deleteDataset(dataset.dataset_id);
+                          forget(dataset.dataset_id);
+                          const refreshed = await fetchDatasets();
+                          replaceAll(refreshed.datasets);
+                          toast(`Deleted ${dataset.original_filename}`, 'success');
+                        } catch (error) {
+                          toast(error instanceof Error ? error.message : 'Dataset deletion failed', 'error');
+                        } finally {
+                          setDeletingDatasetId(null);
+                        }
                       }}
-                      aria-label={`Forget dataset ${dataset.original_filename}`}
-                      className="rounded p-1.5 text-text-3 hover:bg-caution-soft hover:text-caution"
+                      aria-label={`Delete dataset ${dataset.original_filename}`}
+                      title="Permanently delete dataset"
+                      className="rounded p-1.5 text-text-3 hover:bg-caution-soft hover:text-caution disabled:opacity-50"
                     >
                       <svg viewBox="0 0 14 14" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                         <path d="M2 4h10M5.5 4V2.5h3V4m-6.5 0 .7 8h6.6l.7-8M5.8 6.5v3.5m2.4-3.5v3.5" strokeLinecap="round" />
@@ -330,7 +347,7 @@ export default function DatasetsPage() {
               </ul>
             )}
             <p className="mt-3 text-xs leading-relaxed text-text-3">
-              Removing an item only clears this browser's cached list. It does not delete the dataset from the backend.
+              Deleting a dataset permanently removes its backend registry entry and stored file.
             </p>
           </CardBody>
         </Card>
