@@ -19,7 +19,6 @@ const PAGE_W = 210;
 const PAGE_H = 297;
 const MARGIN = 16;
 const CONTENT_W = PAGE_W - MARGIN * 2;
-const GAP = 8;
 const INK = [43, 36, 31] as const;
 const MUTED = [112, 103, 92] as const;
 const LINE = [224, 216, 204] as const;
