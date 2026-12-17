@@ -8,6 +8,7 @@ import { ErrorState, EmptyState } from '@/components/common/states';
 import { OrbitalLoader } from '@/components/scientific/OrbitalLoader';
 import { formatNumber } from '@/utils/format';
 import { EChart, chartTheme } from '@/features/visualization/EChart';
+import { EdaSmartExplorer } from './EdaSmartExplorer';
 
 type ViewMode = 'histogram' | 'boxplot';
 
@@ -125,58 +126,7 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
         <Card><CardBody><p className="text-xs text-text-3">Missing cells</p><p className="mono-readout mt-1 text-xl">{formatNumber(data.missing_cell_count)}</p></CardBody></Card>
       </div>
 
-      <Card instrument>
-        <CardHeader title="Explore a numerical column" subtitle="Choose a field and switch between its frequency distribution and five-number box summary." />
-        <CardBody>
-          {data.numeric_summary.length === 0 ? (
-            <EmptyState title="No numeric columns" description="This dataset has no numeric columns to visualize." showField={false} />
-          ) : (
-            <>
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="min-w-[220px] flex-1 text-xs text-text-2">
-                  Numerical column
-                  <select value={activeColumn} onChange={(event) => setSelectedColumn(event.target.value)} className="mt-1.5 w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent">
-                    {data.numeric_summary.map((item) => <option key={item.column} value={item.column}>{item.column}</option>)}
-                  </select>
-                </label>
-                <div className="flex rounded-md border border-border p-1" role="group" aria-label="Distribution chart type">
-                  <button type="button" onClick={() => setViewMode('histogram')} aria-pressed={viewMode === 'histogram'} className={`rounded px-3 py-2 text-xs ${viewMode === 'histogram' ? 'bg-accent-soft text-accent' : 'text-text-2 hover:text-text'}`}>Histogram</button>
-                  <button type="button" onClick={() => setViewMode('boxplot')} aria-pressed={viewMode === 'boxplot'} className={`rounded px-3 py-2 text-xs ${viewMode === 'boxplot' ? 'bg-accent-soft text-accent' : 'text-text-2 hover:text-text'}`}>Box plot</button>
-                </div>
-                {viewMode === 'histogram' && (
-                  <label className="text-xs text-text-2">
-                    Histogram bins
-                    <select value={bins} onChange={(event) => setBins(Number(event.target.value))} className="mt-1.5 block rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent">
-                      {[5, 10, 15, 20, 30, 40, 50].map((value) => <option key={value} value={value}>{value}</option>)}
-                    </select>
-                  </label>
-                )}
-              </div>
-              {summary && (
-                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                  {[
-                    ['Mean', summary.mean], ['Median', summary.median], ['Std dev', summary.std],
-                    ['Minimum', summary.min], ['Maximum', summary.max],
-                  ].map(([label, value]) => (
-                    <div key={String(label)} className="rounded-md border border-border bg-surface-2/50 p-3">
-                      <p className="text-[11px] text-text-3">{label}</p>
-                      <p className="mono-readout mt-1 text-sm text-text">{value === null ? '—' : formatNumber(Number(value))}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="mt-3">
-                <EChart option={chartOption} height={330} ariaLabel={`${viewMode} for ${activeColumn}`} />
-              </div>
-              <p className="text-xs text-text-3">
-                {viewMode === 'histogram'
-                  ? 'Each bar shows how many records fall within a value interval. Change the bin count to adjust the level of detail.'
-                  : 'The box shows the interquartile range (Q1–Q3), the center line is the median, and whiskers show the observed minimum and maximum.'}
-              </p>
-            </>
-          )}
-        </CardBody>
-      </Card>
+      <EdaSmartExplorer data={data} />
 
       <Card instrument>
         <CardHeader title="Numerical analysis" subtitle="Statistical summaries for every numeric column" />
