@@ -11,8 +11,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { analyzeWithAgent } from '@/services/api/agent';
-import { createSession, fetchSessionHistory, listSessions, saveMessage } from '@/services/api/sessions';
-import { fetchProfile } from '@/services/api/datasets';
+import { createSession, deleteSession, fetchSessionHistory, listSessions, saveMessage } from '@/services/api/sessions';
+import { fetchProfile, getDomain } from '@/services/api/datasets';
 import { effectiveMode } from '@/services/api/mode';
 import { demoAgentResponse } from '@/services/api/demo/fixtures';
 import { normalizeAgentResults } from '@/services/api/normalizers';
@@ -26,14 +26,43 @@ import { useToast } from '@/components/common/Toast';
 import { AgentMessage } from './AgentMessage';
 import type { ChatTurn } from './types';
 
-const SUGGESTIONS = [
-  'What is the total sales?',
-  'Show sales by region',
-  'Which product categories generate the highest revenue?',
-  'Compare profit across categories',
-  'What is the average revenue?',
-  'How many rows are in the dataset?',
-];
+function buildSuggestions(
+  domain: Domain | null,
+  profile: ProfileResponse | undefined,
+): string[] {
+  const columns = profile?.profile.columns ?? [];
+  const numeric = columns.find((column) =>
+    /int|float|double|decimal|numeric/i.test(column.data_type),
+  )?.column_name;
+  const categorical = columns.find((column) =>
+    /object|string|category|bool/i.test(column.data_type),
+  )?.column_name;
+  const date = columns.find((column) =>
+    /date|time/i.test(column.column_name) || /datetime/i.test(column.data_type),
+  )?.column_name;
+
+  const prompts = [
+    'Give me an overview of this dataset.',
+    'Are there any missing values or duplicate rows?',
+    'Which columns are numerical and which are categorical?',
+  ];
+  if (numeric) prompts.push(`What is the average, minimum and maximum of ${numeric}?`);
+  if (numeric && categorical) {
+    prompts.push(`Show average ${numeric} by ${categorical}.`);
+    prompts.push(`Which ${categorical} has the highest average ${numeric}?`);
+  }
+  if (numeric && date) prompts.push(`Show the trend of ${numeric} over ${date}.`);
+
+  const domainPrompt: Partial<Record<Domain, string>> = {
+    sales: 'Compare performance across the available categories.',
+    finance: 'Compare financial measures across the available categories.',
+    enterprise: 'Compare operational performance across the available categories.',
+    medical: 'Summarize the available clinical measures by category.',
+    real_estate: 'Compare property measures across the available categories.',
+  };
+  if (domain && domainPrompt[domain] && categorical) prompts.push(domainPrompt[domain]!);
+  return [...new Set(prompts)].slice(0, 6);
+}
 
 export default function AnalystPage() {
   const { activeDatasetId, datasets } = useDatasetStore();
@@ -47,6 +76,23 @@ export default function AnalystPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const activeDataset = datasets.find((d) => d.dataset_id === activeDatasetId) ?? null;
+
+  const activeProfileQuery = useQuery({
+    queryKey: ['analyst-profile', activeDatasetId],
+    queryFn: () => fetchProfile(activeDatasetId!),
+    enabled: Boolean(activeDatasetId) && !isDemo,
+    staleTime: 60_000,
+  });
+  const activeDomainQuery = useQuery({
+    queryKey: ['analyst-domain', activeDatasetId],
+    queryFn: () => getDomain(activeDatasetId!),
+    enabled: Boolean(activeDatasetId) && !isDemo,
+    staleTime: 60_000,
+  });
+  const suggestions = buildSuggestions(
+    isDemo ? 'sales' : (activeDomainQuery.data?.assigned_domain ?? null),
+    isDemo ? undefined : activeProfileQuery.data,
+  );
 
   // Sessions list (live mode only)
   const sessionsQuery = useQuery({
@@ -196,7 +242,29 @@ export default function AnalystPage() {
                     : 'text-text-2 hover:bg-surface-2'
                 }`}
               >
-                <span className="line-clamp-1">{session.title}</span>
+                <span className="flex items-center justify-between gap-1">
+                  <span className="line-clamp-1">{session.title}</span>
+                  <button
+                    type="button"
+                    aria-label={`Delete conversation ${session.title}`}
+                    title="Delete conversation"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (!window.confirm(`Delete “${session.title}” and its chat history?`)) return;
+                      deleteSession(session.session_id)
+                        .then(() => {
+                          if (sessionId === session.session_id) {
+                            setSessionId(null);
+                            setTurns([]);
+                          }
+                          queryClient.invalidateQueries({ queryKey: ['sessions'] });
+                          toast('Conversation deleted.', 'success');
+                        })
+                        .catch((error) => toast(error instanceof Error ? error.message : 'Could not delete conversation.', 'error'));
+                    }}
+                    className="shrink-0 rounded px-1 text-text-3 hover:bg-caution-soft hover:text-caution"
+                  >×</button>
+                </span>
                 <span className="mono-readout text-[10px] text-text-3">
                   {session.message_count} messages
                 </span>
@@ -247,7 +315,7 @@ export default function AnalystPage() {
               description="The agent plans an analysis, runs it through the analytics engine, and returns structured numbers — never invented ones."
               action={
                 <div className="flex max-w-lg flex-wrap justify-center gap-1.5">
-                  {SUGGESTIONS.map((suggestion) => (
+                  {suggestions.map((suggestion) => (
                     <button
                       key={suggestion}
                       onClick={() => submit(suggestion)}
