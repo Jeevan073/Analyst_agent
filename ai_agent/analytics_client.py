@@ -154,7 +154,6 @@ def execute_analytics_request(
         "operation": plan.operation.value,
         "column": plan.column,
         "group_by": plan.group_by,
-        "date_granularity": plan.date_granularity,
         "filters": [
             item.model_dump(mode="json")
             for item in plan.filters
@@ -163,6 +162,11 @@ def execute_analytics_request(
         "ascending": plan.ascending,
         "limit": plan.limit,
     }
+
+    # Preserve the existing request contract for plans that do not use
+    # time-bucket grouping. Only send this optional field when requested.
+    if plan.date_granularity is not None:
+        payload["date_granularity"] = plan.date_granularity
 
     try:
         with httpx.Client(timeout=DEFAULT_TIMEOUT) as client:
