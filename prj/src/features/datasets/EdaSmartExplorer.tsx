@@ -5,7 +5,7 @@ import { Card, CardBody, CardHeader } from '@/components/common/Card';
 import { EChart, chartTheme } from '@/features/visualization/EChart';
 
 type Mode = 'histogram' | 'boxplot' | 'bar' | 'donut' | 'scatter' | 'heatmap' | 'line' | 'area' | 'groupedBar' | 'categoryBox';
-type Aggregate = 'sum' | 'mean' | 'count';
+type Aggregate = 'count' | 'sum' | 'mean' | 'median' | 'min' | 'max';
 
 export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaResponse; bins: number; onBinsChange: (value: number) => void }) {
   const nums = data.numeric_summary.map(item => item.column);
@@ -75,7 +75,7 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
       return {
         tooltip: { trigger: 'axis' }, grid: { left: 55, right: 25, top: 25, bottom: 65, containLabel: true },
         xAxis: { type: 'category', boundaryGap: false, data: dateSeries.points.map(point => point.period.slice(0, 10)), name: dateSeries.interval, axisLabel: { color: theme.text3, rotate: 25 } },
-        yAxis: { type: 'value', name: aggregate === 'count' ? 'Records' : x, ...axis },
+        yAxis: { type: 'value', name: aggregate === 'count' ? 'Records' : x + ' (' + aggregate + ')', ...axis },
         series: [{ type: 'line', smooth: true, data: dateSeries.points.map(point => point[aggregate]), showSymbol: dateSeries.points.length < 40, areaStyle: mode === 'area' ? { opacity: 0.22 } : undefined, itemStyle: { color: theme.accent } }],
       };
     }
@@ -130,7 +130,7 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
         </label>}
         {['line', 'area', 'groupedBar'].includes(mode) && <label className="text-xs text-text-2">Aggregation
           <select className={cls} value={aggregate} onChange={event => setAggregate(event.target.value as Aggregate)}>
-            <option value="sum">Sum</option><option value="mean">Average</option><option value="count">Count</option>
+            <option value="count">Count</option><option value="sum">Sum</option><option value="mean">Average</option><option value="median">Median</option><option value="min">Minimum</option><option value="max">Maximum</option>
           </select>
         </label>}
         {mode === 'histogram' && <label className="text-xs text-text-2">Histogram bins
@@ -145,8 +145,8 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
           mode === 'heatmap' ? 'Pearson correlation for up to 12 numeric columns. Diagonal values are 1.' :
           mode === 'bar' || mode === 'donut' ? 'Actual frequency counts for the most common category values.' :
           mode === 'boxplot' ? 'Five-number summary: minimum, Q1, median, Q3 and maximum.' :
-          mode === 'line' || mode === 'area' ? 'Actual values aggregated by ' + (dateSeries?.interval ?? 'date interval') + '; choose sum, average or count.' :
-          mode === 'groupedBar' ? 'Actual numeric aggregates for the most frequent categories; choose sum, average or count.' :
+          mode === 'line' || mode === 'area' ? 'Actual values aggregated by ' + (dateSeries?.interval ?? 'date interval') + '; choose count, sum, average, median, minimum or maximum.' :
+          mode === 'groupedBar' ? 'Actual numeric aggregates for the most frequent categories; choose count, sum, average, median, minimum or maximum.' :
           mode === 'categoryBox' ? 'Five-number summaries calculated separately for each category.' :
           'Actual frequency distribution of the selected numeric column.'}
       </p>
