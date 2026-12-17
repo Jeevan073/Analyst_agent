@@ -232,52 +232,47 @@ export default function AnalystPage() {
         <div className="mt-2 flex-1 space-y-0.5 overflow-y-auto">
           {sessionsQuery.data?.sessions?.length ? (
             sessionsQuery.data.sessions.map((session: SessionSummary) => (
-              <button
+              <div
                 key={session.session_id}
-                onClick={() => {
-                  setSessionId(session.session_id);
-                  setTurns([]);
-                }}
-                className={`w-full rounded-md px-2.5 py-2 text-left text-[13px] transition-colors ${
+                className={`flex w-full items-start gap-1 rounded-md px-2.5 py-2 text-[13px] transition-colors ${
                   sessionId === session.session_id
                     ? 'bg-ai-soft font-medium text-ai'
                     : 'text-text-2 hover:bg-surface-2'
                 }`}
               >
-                <span className="flex items-center justify-between gap-1">
-                  <span className="line-clamp-1">{session.title}</span>
-                  <span role="button" tabIndex={0}
-                    type="button"
-                    aria-label={`Delete conversation ${session.title}`}
-                    title="Delete conversation"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (!window.confirm(`Delete “${session.title}” and its chat history?`)) return;
-                      deleteSession(session.session_id)
-                        .then(() => {
-                          if (sessionId === session.session_id) {
-                            setSessionId(null);
-                            setTurns([]);
-                          }
-                          queryClient.invalidateQueries({ queryKey: ['sessions'] });
-                          toast('Conversation deleted.', 'success');
-                        })
-                        .catch((error) => toast(error instanceof Error ? error.message : 'Could not delete conversation.', 'error'));
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        event.currentTarget.click();
-                      }
-                    }}
-                    className="shrink-0 rounded px-1 text-text-3 hover:bg-caution-soft hover:text-caution"
-                  >×</span>
-                </span>
-                <span className="mono-readout text-[10px] text-text-3">
-                  {session.message_count} messages
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionId(session.session_id);
+                    setTurns([]);
+                  }}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <span className="block line-clamp-1">{session.title}</span>
+                  <span className="mono-readout text-[10px] text-text-3">
+                    {session.message_count} messages
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete conversation ${session.title}`}
+                  title="Delete conversation"
+                  onClick={() => {
+                    if (!window.confirm(`Delete “${session.title}” and its chat history?`)) return;
+                    deleteSession(session.session_id)
+                      .then(() => {
+                        if (sessionId === session.session_id) {
+                          setSessionId(null);
+                          setTurns([]);
+                        }
+                        queryClient.invalidateQueries({ queryKey: ['sessions'] });
+                        toast('Conversation deleted.', 'success');
+                      })
+                      .catch((error) => toast(error instanceof Error ? error.message : 'Could not delete conversation.', 'error'));
+                  }}
+                  className="shrink-0 rounded px-1 text-text-3 hover:bg-caution-soft hover:text-caution"
+                >×</button>
+              </div>
             ))
           ) : (
             <p className="px-2.5 py-2 text-[12px] leading-snug text-text-3">
