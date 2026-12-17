@@ -121,9 +121,11 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
   if (document.fonts?.ready) await document.fonts.ready;
 
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  const columnGap = 7;
+  const columnW = (CONTENT_W - columnGap) / 2;
+  const pageBottom = PAGE_H - MARGIN - 13;
   let page = 1;
   let cursorY = addHeader(pdf, draft, page);
-  const pageBottom = PAGE_H - MARGIN - 8;
 
   const nextPage = () => {
     pdf.addPage();
@@ -131,149 +133,146 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
     cursorY = addHeader(pdf, draft, page);
   };
 
-  const ensureSpace = (height: number) => {
-    if (cursorY + height > pageBottom) nextPage();
+  const titleHeight = (title: string, width: number) => {
+    return Math.max(1, textLines(pdf, title, width - 12, 9).length > 2 ? 2 : textLines(pdf, title, width - 12, 9).length);
   };
 
-  const addCardFrame = (x: number, y: number, width: number, height: number, title: string) => {
+  const measureCard = (card: DashboardCard, width: number): number => {
+    const titleLines = titleHeight(card.title, width);
+    if (card.type === 'chart') return 17 + (titleLines - 1) * 4 + width * 0.62 + 9;
+    if (card.type === 'kpi') return 48;
+    if (card.type === 'image') return 83;
+    const bodyLines = textLines(pdf, card.text?.body ?? '', width - 14, 8).length;
+    const headingLines = card.text?.heading ? textLines(pdf, card.text.heading, width - 14, 9).length : 0;
+    return Math.min(105, Math.max(43, 25 + headingLines * 4.5 + bodyLines * 4));
+  };
+
+  const drawFrame = (x: number, y: number, width: number, height: number, title: string) => {
     pdf.setFillColor(255, 255, 255);
     pdf.setDrawColor(...LINE);
-    pdf.roundedRect(x, y, width, height, 2.5, 2.5, 'FD');
+    pdf.setLineWidth(0.35);
+    pdf.roundedRect(x, y, width, height, 2.2, 2.2, 'FD');
     pdf.setFillColor(...ACCENT);
-    pdf.roundedRect(x, y, 2, height, 1, 1, 'F');
+    pdf.roundedRect(x, y, 1.7, height, 0.8, 0.8, 'F');
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(10);
+    pdf.setFontSize(9);
     pdf.setTextColor(...INK);
-    const titleLines = textLines(pdf, title, width - 12, 10).slice(0, 2);
-    pdf.text(titleLines, x + 7, y + 9);
+    const lines = textLines(pdf, title, width - 13, 9).slice(0, 2);
+    pdf.text(lines, x + 6, y + 8);
+    const dividerY = y + 12 + (lines.length - 1) * 4;
     pdf.setDrawColor(...LINE);
-    pdf.line(x + 6, y + 13 + (titleLines.length - 1) * 4.5, x + width - 6, y + 13 + (titleLines.length - 1) * 4.5);
+    pdf.line(x + 6, dividerY, x + width - 5, dividerY);
+    return dividerY + 4;
   };
 
-  const addKpi = (card: DashboardCard, x: number, width: number) => {
-    const height = 43;
-    ensureSpace(height);
-    const top = cursorY;
-    addCardFrame(x, top, width, height, card.title);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(8);
-    pdf.setTextColor(...MUTED);
-    pdf.text(card.kpi?.label ?? card.title, x + 7, top + 22);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(22);
-    pdf.setTextColor(...ACCENT);
-    const value = card.kpi?.value ?? '—';
-    pdf.text(value, x + 7, top + 34, { maxWidth: width - 14 });
-    if (card.kpi?.unit) {
-      pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(9);
-      pdf.setTextColor(...MUTED);
-      pdf.text(card.kpi.unit, x + 8 + Math.min(width - 35, pdf.getTextWidth(value)), top + 34);
-    }
-    cursorY = top + height + GAP;
-  };
-
-  const addText = (card: DashboardCard, x: number, width: number) => {
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(9);
-    const body = card.text?.body ?? '';
-    const lines = textLines(pdf, body, width - 14, 9);
-    const headingLines = card.text?.heading ? textLines(pdf, card.text.heading, width - 14, 11) : [];
-    const height = Math.max(35, 18 + headingLines.length * 5 + lines.length * 4.5);
-    ensureSpace(Math.min(height, 230));
-    const top = cursorY;
-    addCardFrame(x, top, width, Math.min(height, 230), card.title);
-    let y = top + 21;
-    if (headingLines.length) {
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(10);
-      pdf.setTextColor(...INK);
-      pdf.text(headingLines, x + 7, y);
-      y += headingLines.length * 4.5 + 2;
-    }
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(9);
-    pdf.setTextColor(...MUTED);
-    const visibleLines = lines.slice(0, Math.max(1, Math.floor((Math.min(height, 230) - (y - top) - 6) / 4.5)));
-    pdf.text(visibleLines, x + 7, y);
-    cursorY = top + Math.min(height, 230) + GAP;
-  };
-
-  const addChart = async (card: DashboardCard, x: number, width: number) => {
-    const chartData = getChartPayload(card.chart?.payloadKey) ?? card.chart;
-    const titleLines = textLines(pdf, card.title, width - 12, 10).slice(0, 2);
-    const chartHeight = width * 0.62;
-    const chartTop = 19 + (titleLines.length - 1) * 4.5;
-    const height = chartTop + chartHeight + 8;
-    ensureSpace(height);
-    const top = cursorY;
-    addCardFrame(x, top, width, height, card.title);
-    if (!chartData) {
-      pdf.setFont('helvetica', 'italic');
-      pdf.setFontSize(9);
-      pdf.setTextColor(...MUTED);
-      pdf.text('Chart data is not available in this browser session.', x + 7, top + chartTop + 8);
-    } else {
+  const drawCard = async (card: DashboardCard, x: number, y: number, width: number, height: number) => {
+    const contentY = drawFrame(x, y, width, height, card.title);
+    if (card.type === 'chart') {
+      const chartData = getChartPayload(card.chart?.payloadKey) ?? card.chart;
+      if (!chartData) {
+        pdf.setFont('helvetica', 'italic');
+        pdf.setFontSize(8);
+        pdf.setTextColor(...MUTED);
+        pdf.text('Chart data is unavailable.', x + 6, contentY + 8);
+        return;
+      }
       const png = await renderChartPng(card);
       if (png) {
-        pdf.addImage(png, 'PNG', x + 5, top + chartTop, width - 10, chartHeight, undefined, 'FAST');
+        const chartHeight = Math.max(30, height - (contentY - y) - 10);
+        pdf.addImage(png, 'PNG', x + 4, contentY, width - 8, chartHeight, undefined, 'FAST');
       }
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(7);
       pdf.setTextColor(...MUTED);
       const label = CHART_LABELS[chartData.chartType as keyof typeof CHART_LABELS] ?? chartData.chartType;
-      pdf.text(label, x + 7, top + height - 4);
+      pdf.text(label, x + 6, y + height - 4);
+      return;
     }
-    cursorY = top + height + GAP;
-  };
 
-  // Full-width report cards keep charts, KPIs and notes readable in print.
-  for (const card of draft.cards) {
-    if (card.type === 'chart') {
-      await addChart(card, MARGIN, CONTENT_W);
-    } else if (card.type === 'kpi') {
-      addKpi(card, MARGIN, CONTENT_W);
-    } else if (card.type === 'text') {
-      addText(card, MARGIN, CONTENT_W);
-    } else if (card.type === 'image') {
-      const height = 76;
-      ensureSpace(height);
-      const top = cursorY;
-      addCardFrame(MARGIN, top, CONTENT_W, height, card.title);
-      const src = card.image?.src;
-      if (src) {
-        try {
-          const image = new Image();
-          image.src = src;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d');
-          if (context) {
-            context.drawImage(image, 0, 0);
-            const format = src.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-            const data = canvas.toDataURL(format === 'PNG' ? 'image/png' : 'image/jpeg', 0.92);
-            const ratio = Math.min((CONTENT_W - 14) / image.naturalWidth, 48 / image.naturalHeight);
-            const imageW = image.naturalWidth * ratio;
-            const imageH = image.naturalHeight * ratio;
-            pdf.addImage(data, format, MARGIN + (CONTENT_W - imageW) / 2, top + 18, imageW, imageH);
-          }
-        } catch {
-          pdf.setFont('helvetica', 'italic');
-          pdf.setFontSize(9);
-          pdf.setTextColor(...MUTED);
-          pdf.text('Image preview is unavailable in this browser session.', MARGIN + 7, top + 29);
-        }
-      }
-      if (card.image?.caption) {
+    if (card.type === 'kpi') {
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.setTextColor(...MUTED);
+      pdf.text(card.kpi?.label ?? card.title, x + 6, contentY + 5);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(20);
+      pdf.setTextColor(...ACCENT);
+      const value = card.kpi?.value ?? '—';
+      pdf.text(value, x + 6, Math.min(y + height - 8, contentY + 18), { maxWidth: width - 12 });
+      if (card.kpi?.unit) {
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(8);
         pdf.setTextColor(...MUTED);
-        pdf.text(card.image.caption, MARGIN + 7, top + height - 5, { maxWidth: CONTENT_W - 14 });
+        pdf.text(card.kpi.unit, x + 7 + Math.min(width - 28, pdf.getTextWidth(value)), Math.min(y + height - 8, contentY + 18));
       }
-      cursorY = top + height + GAP;
+      return;
     }
+
+    if (card.type === 'text') {
+      let textY = contentY + 2;
+      if (card.text?.heading) {
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(9);
+        pdf.setTextColor(...INK);
+        const heading = textLines(pdf, card.text.heading, width - 13, 9);
+        pdf.text(heading, x + 6, textY);
+        textY += heading.length * 4 + 2;
+      }
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.setTextColor(...MUTED);
+      const availableLines = Math.max(1, Math.floor((y + height - textY - 5) / 4));
+      pdf.text(textLines(pdf, card.text?.body ?? '', width - 13, 8).slice(0, availableLines), x + 6, textY);
+      return;
+    }
+
+    const src = card.image?.src;
+    if (src) {
+      try {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        if (context) {
+          context.drawImage(image, 0, 0);
+          const isPng = src.startsWith('data:image/png');
+          const data = canvas.toDataURL(isPng ? 'image/png' : 'image/jpeg', 0.92);
+          const captionSpace = card.image?.caption ? 12 : 5;
+          const ratio = Math.min((width - 12) / image.naturalWidth, (height - (contentY - y) - captionSpace) / image.naturalHeight);
+          const imageW = image.naturalWidth * ratio;
+          const imageH = image.naturalHeight * ratio;
+          pdf.addImage(data, isPng ? 'PNG' : 'JPEG', x + (width - imageW) / 2, contentY, imageW, imageH);
+        }
+      } catch {
+        pdf.setFont('helvetica', 'italic');
+        pdf.setFontSize(8);
+        pdf.setTextColor(...MUTED);
+        pdf.text('Image preview is unavailable.', x + 6, contentY + 8);
+      }
+    }
+    if (card.image?.caption) {
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7);
+      pdf.setTextColor(...MUTED);
+      pdf.text(card.image.caption, x + 6, y + height - 5, { maxWidth: width - 12 });
+    }
+  };
+
+  // Place cards in balanced two-column rows; each card remains intact on one page.
+  for (let index = 0; index < draft.cards.length; index += 2) {
+    const left = draft.cards[index];
+    const right = draft.cards[index + 1];
+    const leftHeight = measureCard(left, columnW);
+    const rightHeight = right ? measureCard(right, columnW) : 0;
+    const rowHeight = Math.max(leftHeight, rightHeight);
+    if (cursorY + rowHeight > pageBottom) nextPage();
+
+    await drawCard(left, MARGIN, cursorY, columnW, leftHeight);
+    if (right) await drawCard(right, MARGIN + columnW + columnGap, cursorY, columnW, rightHeight);
+    cursorY += rowHeight + columnGap;
   }
 
   const total = pdf.getNumberOfPages();
