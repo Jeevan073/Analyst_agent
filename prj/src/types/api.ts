@@ -116,6 +116,7 @@ export interface CleaningChange {
 }
 
 export interface CleaningApplyResponse {
+  dataset?: DatasetMetadata;
   cleaned_id: string;
   source_dataset_id: string;
   cleaned_file: string;
