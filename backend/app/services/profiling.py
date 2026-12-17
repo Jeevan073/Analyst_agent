@@ -87,6 +87,11 @@ def profile_dataset(file_path: str, file_format: str):
                 str(series.max())
                 if pd.api.types.is_numeric_dtype(series)
                 and not series.empty else None
+            ),
+            "average": (
+                float(series.mean())
+                if pd.api.types.is_numeric_dtype(series)
+                and not series.empty else None
             )
         })
 
