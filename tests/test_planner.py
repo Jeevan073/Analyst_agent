@@ -415,3 +415,40 @@ def test_planner_routes_dataset_quality_questions_to_profile(question):
     assert plan.intent.value == "profile"
     assert plan.operation is None
     mock_generate.assert_not_called()
+
+
+def test_planner_uses_columns_from_an_unfamiliar_enterprise_dataset():
+    request = AgentRequest(
+        question="What is the average delivery duration by traffic condition?",
+        dataset_id="logistics_001",
+        domain=__import__("ai_agent.contracts", fromlist=["Domain"]).Domain.ENTERPRISE,
+        dataset_profile=DatasetProfile(
+            dataset_id="logistics_001",
+            columns=[
+                DatasetColumn(name="delivery_duration", data_type="float64"),
+                DatasetColumn(name="traffic_condition", data_type="object"),
+            ],
+        ),
+    )
+    data = {
+        "intent": "aggregate",
+        "operation": "mean",
+        "column": "delivery_duration",
+        "group_by": "traffic_condition",
+        "filters": [],
+        "sort_by": None,
+        "ascending": True,
+        "limit": 100,
+        "needs_clarification": False,
+        "clarification_question": None,
+        "assumptions": [],
+    }
+
+    with patch(
+        "ai_agent.planner.generate_response",
+        return_value=json.dumps(data),
+    ):
+        plan = create_analysis_plan(request)
+
+    assert plan.column == "delivery_duration"
+    assert plan.group_by == "traffic_condition"
