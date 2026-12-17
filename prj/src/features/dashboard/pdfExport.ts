@@ -20,7 +20,6 @@ const PAGE_H = 297;
 const MARGIN = 16;
 const CONTENT_W = PAGE_W - MARGIN * 2;
 const GAP = 8;
-const COL_W = (CONTENT_W - GAP) / 2;
 const INK = [43, 36, 31] as const;
 const MUTED = [112, 103, 92] as const;
 const LINE = [224, 216, 204] as const;
@@ -120,7 +119,7 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
     pdf.line(x + 6, y + 13 + (titleLines.length - 1) * 4.5, x + width - 6, y + 13 + (titleLines.length - 1) * 4.5);
   };
 
-  const addKpi = (card: DashboardCard, x: number, y: number, width: number) => {
+  const addKpi = (card: DashboardCard, x: number, width: number) => {
     const height = 43;
     ensureSpace(height);
     const top = cursorY;
@@ -196,25 +195,51 @@ export async function exportDashboardToPdf(draft: DashboardDraft, _gridElement: 
     cursorY = top + height + GAP;
   };
 
-  // Layout: charts use the full report width for legibility; KPI and text
-  // cards use two columns when possible. Every card is rendered from data.
+  // Full-width report cards keep charts, KPIs and notes readable in print.
   for (const card of draft.cards) {
     if (card.type === 'chart') {
       await addChart(card, MARGIN, CONTENT_W);
     } else if (card.type === 'kpi') {
-      addKpi(card, MARGIN, COL_W);
+      addKpi(card, MARGIN, CONTENT_W);
     } else if (card.type === 'text') {
       addText(card, MARGIN, CONTENT_W);
     } else if (card.type === 'image') {
-      const height = 58;
+      const height = 76;
       ensureSpace(height);
       const top = cursorY;
       addCardFrame(MARGIN, top, CONTENT_W, height, card.title);
-      pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(9);
-      pdf.setTextColor(...MUTED);
-      pdf.text(card.image?.caption || 'Image card', MARGIN + 7, top + 25);
-      pdf.text('Image preview is not embedded in this data-first export.', MARGIN + 7, top + 33);
+      const src = card.image?.src;
+      if (src) {
+        try {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d');
+          if (context) {
+            context.drawImage(image, 0, 0);
+            const format = src.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+            const data = canvas.toDataURL(format === 'PNG' ? 'image/png' : 'image/jpeg', 0.92);
+            const ratio = Math.min((CONTENT_W - 14) / image.naturalWidth, 48 / image.naturalHeight);
+            const imageW = image.naturalWidth * ratio;
+            const imageH = image.naturalHeight * ratio;
+            pdf.addImage(data, format, MARGIN + (CONTENT_W - imageW) / 2, top + 18, imageW, imageH);
+          }
+        } catch {
+          pdf.setFont('helvetica', 'italic');
+          pdf.setFontSize(9);
+          pdf.setTextColor(...MUTED);
+          pdf.text('Image preview is unavailable in this browser session.', MARGIN + 7, top + 29);
+        }
+      }
+      if (card.image?.caption) {
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8);
+        pdf.setTextColor(...MUTED);
+        pdf.text(card.image.caption, MARGIN + 7, top + height - 5, { maxWidth: CONTENT_W - 14 });
+      }
       cursorY = top + height + GAP;
     }
   }
