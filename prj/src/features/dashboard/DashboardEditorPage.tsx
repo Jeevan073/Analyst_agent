@@ -11,7 +11,6 @@ import { Button } from '@/components/common/Button';
 import { Badge, DemoBadge } from '@/components/common/Badge';
 import { Dialog } from '@/components/common/Dialog';
 import { ErrorState, EmptyState } from '@/components/common/states';
-import { StatCard } from '@/components/common/StatCard';
 import { useToast } from '@/components/common/Toast';
 import { EChart } from '@/features/visualization/EChart';
 import { buildOption } from '@/features/visualization/buildOption';
@@ -37,11 +36,15 @@ const SIZE_LABELS: Record<CardSize, string> = {
   lg: 'Large',
 };
 
+// Twelve-column layout supports four compact KPIs, two wide charts, or
+// three medium visualizations per row without leaving unused grid columns.
 const SIZE_CLASS: Record<CardSize, string> = {
-  sm: 'col-span-6 row-span-1 md:col-span-3',
-  md: 'col-span-6 md:col-span-4',
-  wide: 'col-span-6 md:col-span-6',
-  lg: 'col-span-6',
+  sm: 'col-span-6 md:col-span-3',
+  // Medium and wide cards both occupy half the desktop canvas so charts
+  // retain enough width for axis labels, legends and tooltips.
+  md: 'col-span-12 md:col-span-6',
+  wide: 'col-span-12 md:col-span-6',
+  lg: 'col-span-12',
 };
 
 export default function DashboardEditorPage() {
@@ -142,7 +145,7 @@ export default function DashboardEditorPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+    <div className="mx-auto w-full max-w-[1760px] px-4 pb-16 sm:px-6 lg:px-8 2xl:px-10">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 pt-6">
         <div className="min-w-0">
@@ -177,6 +180,8 @@ export default function DashboardEditorPage() {
         <p className="pb-4 text-sm text-text-2">{draft.description}</p>
       )}
 
+      <DashboardOverview cards={cards} />
+
       {/* Grid */}
       {cards.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border">
@@ -190,7 +195,7 @@ export default function DashboardEditorPage() {
       ) : (
         <div
           ref={gridRef}
-          className="grid grid-cols-6 auto-rows-[minmax(120px,auto)] gap-3"
+          className="grid grid-cols-12 auto-rows-[minmax(132px,auto)] items-stretch gap-4 xl:gap-5"
           aria-label="Dashboard cards"
         >
           {cards.map((card, index) => (
@@ -252,10 +257,10 @@ function DashboardCardView({
 
   return (
     <section
-      className={`${SIZE_CLASS[card.size]} flex flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-1`}
+      className={`${card.type === 'chart' && card.size === 'sm' ? 'col-span-12 md:col-span-6' : SIZE_CLASS[card.size]} ${card.type === 'kpi' ? 'self-start' : 'self-stretch'} flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-surface shadow-1 transition-shadow duration-200 hover:shadow-2`}
       aria-label={`Card: ${card.title}`}
     >
-      <header className="flex items-center justify-between gap-2 border-b border-border/70 px-3.5 py-2">
+      <header className="flex min-h-12 items-center justify-between gap-2 border-b border-border/70 bg-surface-2/35 px-4 py-2.5">
         {editingTitle ? (
           <input
             autoFocus
@@ -270,7 +275,7 @@ function DashboardCardView({
           <button
             onClick={() => setEditingTitle(true)}
             title="Click to edit card title"
-            className="min-w-0 truncate text-left text-[13.5px] font-medium text-text hover:text-accent"
+            className="min-w-0 flex-1 whitespace-normal break-words text-left text-[13.5px] font-medium leading-snug text-text hover:text-accent line-clamp-2"
           >
             {card.title}
           </button>
@@ -311,7 +316,7 @@ function DashboardCardView({
           </button>
         </div>
       </header>
-      <div className="min-h-0 flex-1 p-3">
+      <div className="min-h-0 min-w-0 flex-1 p-3.5 sm:p-4">
         <CardBodyView card={card} onMissingPayload={onMissingPayload} />
       </div>
     </section>
@@ -368,16 +373,23 @@ function CardMenu({ card, onResize }: { card: DashboardCard; onResize: (size: Ca
 
 function CardBodyView({ card, onMissingPayload }: { card: DashboardCard; onMissingPayload: () => void }) {
   switch (card.type) {
-    case 'kpi':
+    case 'kpi': {
+      const tone = card.kpi?.tone ?? 'measure';
+      const toneClass = tone === 'positive' ? 'bg-positive' : tone === 'accent' ? 'bg-accent' : tone === 'ai' ? 'bg-ai' : tone === 'neutral' ? 'bg-text-3' : 'bg-measure';
+      const valueClass = tone === 'positive' ? 'text-positive' : tone === 'accent' ? 'text-accent' : tone === 'ai' ? 'text-ai' : tone === 'neutral' ? 'text-text' : 'text-measure';
       return (
-        <StatCard
-          label={card.kpi?.label ?? card.title}
-          value={card.kpi?.value ?? '—'}
-          unit={card.kpi?.unit}
-          tone={card.kpi?.tone ?? 'measure'}
-          className="border-0 shadow-none"
-        />
+        <div className="flex min-h-32 flex-col justify-start">
+          <div className={`h-1 w-10 rounded-full ${toneClass}`} />
+          <div className="mt-4 min-w-0">
+            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-text-3">{card.kpi?.label ?? card.title}</p>
+            <p className={`mt-2 truncate font-display text-[clamp(1.8rem,3vw,2.5rem)] leading-none tabular-nums ${valueClass}`} title={card.kpi?.value ?? '—'}>
+              {card.kpi?.value ?? '—'}
+              {card.kpi?.unit && <span className="ml-1.5 text-sm font-normal text-text-3">{card.kpi.unit}</span>}
+            </p>
+          </div>
+        </div>
       );
+    }
 
     case 'text':
       return (
@@ -464,14 +476,16 @@ function ChartCardBody({ card, onMissingPayload }: { card: DashboardCard; onMiss
     );
   }
 
+  const chartHeight = card.size === 'sm' ? 310 : card.size === 'md' ? 360 : card.size === 'wide' ? 380 : 420;
+
   return (
-    <div className="flex h-full min-h-48 flex-col">
-      <div className="flex flex-wrap items-center gap-1.5 pb-1.5">
+    <div className="flex h-full min-h-56 min-w-0 flex-col">
+      <div className="flex flex-wrap items-center gap-1.5 pb-2">
         {payload.result.meta.source === 'demo' ? <DemoBadge /> : <Badge tone="positive">Live</Badge>}
         <Badge>{CHART_LABELS[payload.chartType as keyof typeof CHART_LABELS] ?? payload.chartType}</Badge>
       </div>
-      <div className="min-h-0 flex-1">
-        <EChart option={option} height={220} ariaLabel={`${card.title} chart`} />
+      <div className="min-h-[260px] min-w-0 flex-1 overflow-hidden rounded-md">
+        <EChart option={option} height={chartHeight} ariaLabel={`${card.title} chart`} />
       </div>
     </div>
   );
@@ -723,5 +737,51 @@ function AddCardDialog({
         </p>
       )}
     </Dialog>
+  );
+}
+
+
+/* ================= Executive overview ================= */
+
+function DashboardOverview({ cards }: { cards: DashboardCard[] }) {
+  const chartCards = cards.filter((card) => card.type === 'chart' && card.chart);
+  const firstPayload = chartCards
+    .map((card) => getChartPayload(card.chart?.payloadKey) ?? card.chart)
+    .find((payload) => payload?.result.kind === 'series' && payload.result.series.length > 0);
+  const values = firstPayload?.result.series[0].values.filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value),
+  ) ?? [];
+  const labels = firstPayload?.result.labels ?? [];
+  const points = labels.map((label, index) => ({ label, value: firstPayload?.result.series[0].values[index] }))
+    .filter((point): point is { label: string; value: number } => typeof point.value === 'number' && Number.isFinite(point.value));
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const highest = points.reduce<{ label: string; value: number } | null>((best, point) => !best || point.value > best.value ? point : best, null);
+  const lowest = points.reduce<{ label: string; value: number } | null>((best, point) => !best || point.value < best.value ? point : best, null);
+  const format = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const metrics = [
+    { label: 'Visualizations', value: String(chartCards.length), detail: 'Charts in this workspace', tone: 'accent' },
+    { label: 'Categories', value: String(labels.length), detail: firstPayload?.result.meta.groupBy ? 'By ' + firstPayload.result.meta.groupBy : 'In the first chart', tone: 'neutral' },
+    { label: highest ? 'Top category' : 'Total value', value: highest ? highest.label : values.length ? format(total) : '—', detail: highest ? format(highest.value) : values.length ? 'Sum of first chart values' : 'Add a chart to see metrics', tone: 'positive' },
+    { label: lowest ? 'Lowest category' : 'Dataset', value: lowest ? lowest.label : firstPayload?.result.meta.datasetName ?? '—', detail: lowest ? format(lowest.value) : 'Source of chart data', tone: 'measure' },
+  ] as const;
+  return (
+    <section className="mb-6" aria-label="Dashboard overview">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Executive overview</p>
+          <h2 className="mt-1 font-display text-lg text-text">Your data at a glance</h2>
+        </div>
+        <p className="text-[11px] text-text-3">Metrics are calculated from the first available chart</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {metrics.map((metric) => (
+          <div key={metric.label} className="min-w-0 rounded-xl border border-border/80 bg-surface px-4 py-3.5 shadow-1">
+            <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-text-3">{metric.label}</p>
+            <p className={`mt-2 truncate font-display text-[23px] leading-tight tabular-nums ${metric.tone === 'accent' ? 'text-accent' : metric.tone === 'positive' ? 'text-positive' : metric.tone === 'measure' ? 'text-measure' : 'text-text'}`} title={metric.value}>{metric.value}</p>
+            <p className="mt-1 truncate text-[11px] text-text-3" title={metric.detail}>{metric.detail}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

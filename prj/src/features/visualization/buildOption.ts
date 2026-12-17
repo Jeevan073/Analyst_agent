@@ -13,11 +13,13 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
   const theme = chartTheme();
   const labels = result.labels;
   const primary = result.series[0];
+  // Give the plot the available card space while reserving enough room for
+  // readable axis labels. Horizontal charts need extra left room for names.
   const grid = {
-    left: 8,
-    right: 16,
-    top: 30,
-    bottom: type === 'hbar' ? 8 : 24,
+    left: type === 'hbar' ? 42 : 34,
+    right: type === 'hbar' ? 48 : 34,
+    top: result.series.length > 1 ? 48 : 30,
+    bottom: type === 'hbar' ? 30 : labels.length > 8 ? 76 : 58,
     containLabel: true,
   };
 
@@ -36,19 +38,24 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
     axisLine: { lineStyle: { color: theme.border } },
     axisTick: { alignWithLabel: true, lineStyle: { color: theme.border } },
     axisLabel: {
-      color: theme.text2,
-      fontSize: 11,
+      color: theme.text,
+      fontSize: 13,
+      fontWeight: 600,
+      margin: 14,
       fontFamily: 'IBM Plex Mono, monospace',
-      rotate: labels.length > 8 && type !== 'hbar' ? 32 : 0,
+      rotate: labels.length > 5 && type !== 'hbar' ? 28 : 0,
       hideOverlap: true,
+      overflow: 'truncate',
+      width: 132,
     },
   };
 
   const valueAxis = {
     type: 'value' as const,
     axisLabel: {
-      color: theme.text3,
-      fontSize: 11,
+      color: theme.text2,
+      fontSize: 13,
+      margin: 14,
       fontFamily: 'IBM Plex Mono, monospace',
       formatter: (value: number) => compactNumber(value),
     },
@@ -66,14 +73,15 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
         legend: result.series.length > 1 ? legendStyle(theme) : undefined,
         xAxis: horizontal ? valueAxis : categoryAxis,
         yAxis: horizontal
-          ? { type: 'category', data: labels, axisLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.text2, fontSize: 11 } }
+          ? { type: 'category', data: labels, axisLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.text, fontSize: 12, fontWeight: 500, margin: 12 } }
           : valueAxis,
         series: result.series.map((series, index) => ({
           name: series.name,
           type: 'bar' as const,
           data: series.values,
           itemStyle: { color: palette[index % palette.length], borderRadius: horizontal ? [0, 3, 3, 0] : [3, 3, 0, 0] },
-          barMaxWidth: 42,
+          barMaxWidth: 54,
+          barMinHeight: 2,
           animationDuration: 500,
         })),
       };
@@ -85,7 +93,7 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
         grid,
         tooltip: baseTooltip,
         xAxis: valueAxis,
-        yAxis: { type: 'category', data: [...labels].reverse(), axisLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.text2, fontSize: 11 } },
+        yAxis: { type: 'category', data: [...labels].reverse(), axisLine: { lineStyle: { color: theme.border } }, axisLabel: { color: theme.text, fontSize: 12, fontWeight: 500, margin: 14 } },
         series: result.series.map((series) => ({
           name: series.name,
           type: 'bar' as const,
@@ -95,8 +103,8 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
           label: {
             show: true,
             position: 'right' as const,
-            color: theme.text3,
-            fontSize: 10,
+            color: theme.text,
+            fontSize: 11,
             fontFamily: 'IBM Plex Mono, monospace',
             formatter: (params: { value: number }) => (params.value !== null ? formatNumber(params.value) : ''),
           },
@@ -148,23 +156,30 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
       return {
         color: palette,
         tooltip: { ...baseTooltip, trigger: 'item' as const },
-        legend: { ...legendStyle(theme), bottom: 0, top: undefined },
+        legend: { ...legendStyle(theme), bottom: 2, top: undefined, left: 'center', width: '94%', itemGap: 14, textStyle: { color: theme.text, fontSize: 12, fontWeight: 500 } }, 
         series: [
           {
             type: 'pie' as const,
-            radius: type === 'doughnut' ? ['42%', '70%'] : ['0%', '70%'],
-            center: ['50%', '46%'],
+            radius: type === 'doughnut' ? ['48%', '70%'] : ['0%', '70%'],
+            center: ['50%', '45%'],
+            top: 8,
+            bottom: 34,
+            left: 8,
+            right: 8,
             data: labels.map((label, index) => ({
               name: label,
               value: primary.values[index],
               itemStyle: { color: palette[index % palette.length] },
             })),
             label: {
-              color: theme.text2,
+              show: labels.length <= 6,
+              position: 'inside' as const,
+              color: '#ffffff',
               fontSize: 11,
-              formatter: (params: { name: string; percent: number }) => `${params.name} ${params.percent}%`,
+              fontWeight: 700,
+              formatter: (params: { percent: number }) => `${params.percent}%`,
             },
-            labelLine: { lineStyle: { color: theme.border } },
+            labelLine: { show: false },
             animationDuration: 550,
           },
         ],
@@ -323,18 +338,37 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
     case 'treemap': {
       return {
         color: palette,
-        tooltip: { ...baseTooltip, trigger: 'item' as const },
+        tooltip: {
+          ...baseTooltip,
+          trigger: 'item' as const,
+          formatter: (params: { name: string; value: number }) =>
+            `<strong>${params.name}</strong><br/>${formatNumber(params.value)}`,
+        },
         series: [
           {
             type: 'treemap' as const,
             data: labels.map((label, index) => ({
               name: label,
               value: primary.values[index],
-              itemStyle: { borderColor: theme.surface, borderWidth: 2, gapWidth: 2 },
+              itemStyle: { borderColor: theme.surface, borderWidth: 2, gapWidth: 3 },
             })),
-            label: { color: '#fdfbf5', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace', formatter: (params: { name: string; value: number }) => `${params.name}\n${formatNumber(params.value)}` },
+            // Keep tile text concise so small rectangles remain legible.
+            // The tooltip always exposes the complete category and exact value.
+            label: {
+              show: true,
+              color: '#ffffff',
+              fontSize: 12,
+              fontWeight: 700,
+              fontFamily: 'IBM Plex Mono, monospace',
+              width: '88%',
+              overflow: 'truncate',
+              formatter: (params: { name: string }) => params.name,
+            },
+            upperLabel: { show: false },
             breadcrumb: { show: false },
-            itemStyle: { borderColor: theme.surface, borderWidth: 2, gapWidth: 2 },
+            roam: false,
+            nodeClick: false,
+            itemStyle: { borderColor: theme.surface, borderWidth: 2, gapWidth: 3 },
             animationDuration: 550,
           },
         ],
@@ -468,7 +502,7 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
 function legendStyle(theme: ReturnType<typeof chartTheme>) {
   return {
     top: 0,
-    textStyle: { color: theme.text2, fontSize: 11 },
+    textStyle: { color: theme.text, fontSize: 12, fontWeight: 500 },
     itemWidth: 14,
     itemHeight: 8,
   };

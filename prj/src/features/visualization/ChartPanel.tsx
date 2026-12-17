@@ -39,13 +39,15 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
   const compatible = useMemo(() => compatibleCharts(result), [result]);
 
   const [chartType, setChartType] = useState<ChartType>(recommendations[0]?.type ?? 'table');
+  // Keep the selection when it still fits; otherwise use the new best recommendation.
+  const activeChartType = compatible.includes(chartType) ? chartType : (recommendations[0]?.type ?? 'table');
   const [showTable, setShowTable] = useState(false);
   const [showLegend, setShowLegend] = useState(true);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title ?? result.title);
   const { toast } = useToast();
 
-  const option = useChartOption(result, chartType, showLegend);
+  const option = useChartOption(result, activeChartType, showLegend);
   const effectiveTitle = onTitleChange ? (title ?? result.title) : draftTitle;
 
   const isDemo = result.meta.source === 'demo';
@@ -75,7 +77,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
         meta: { ...result.meta },
         warnings: [...result.warnings],
       },
-      chartType,
+      chartType: activeChartType,
     });
     draft.cards.push({
       id: newCardId(),
@@ -93,7 +95,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
           meta: { ...result.meta },
           warnings: [...result.warnings],
         },
-        chartType,
+        chartType: activeChartType,
         payloadKey,
       },
     });
@@ -113,11 +115,12 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
       }),
     [result],
   );
+  const insights = useMemo(() => buildChartInsights(result), [result]);
 
   return (
     <section
       aria-label={`Chart: ${effectiveTitle}`}
-      className="rounded-lg border border-border bg-surface shadow-1"
+      className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-1"
     >
       {/* Header: title + provenance */}
       <header className="flex items-start justify-between gap-3 px-4 pt-3.5">
@@ -140,7 +143,7 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
             />
           ) : (
             <h4
-              className={`truncate font-display text-[16px] leading-snug text-text ${onTitleChange ? 'cursor-text' : ''}`}
+              className={`min-w-0 whitespace-normal break-words font-display text-[16px] leading-snug text-text line-clamp-2 ${onTitleChange ? 'cursor-text' : ''}`}
               title={onTitleChange ? 'Click to edit title' : undefined}
               onClick={onTitleChange ? () => setEditingTitle(true) : undefined}
             >
@@ -201,15 +204,15 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
             <button
               key={type}
               role="tab"
-              aria-selected={chartType === type}
+              aria-selected={activeChartType === type}
               onClick={() => setChartType(type)}
               title={
-                type === chartType
+                type === activeChartType
                   ? recommendations.find((r) => r.type === type)?.reason
                   : `Switch to ${CHART_LABELS[type]}`
               }
               className={`rounded-full border px-2.5 py-1 text-[12px] transition-colors ${
-                chartType === type
+                activeChartType === type
                   ? 'border-accent bg-accent-soft font-medium text-accent'
                   : 'border-border text-text-2 hover:border-border-strong hover:text-text'
               }`}
@@ -230,23 +233,35 @@ export function ChartPanel({ result, title, onTitleChange, compact = false, acti
       {/* Recommendation note */}
       {!showTable && result.kind === 'series' && (
         <p className="px-4 pt-2 text-[12px] leading-snug text-text-3">
-          <span className="font-medium text-copper">Why {CHART_LABELS[chartType]}:</span>{' '}
-          {recommendations.find((r) => r.type === chartType)?.reason ??
+          <span className="font-medium text-copper">Why {CHART_LABELS[activeChartType]}:</span>{' '}
+          {recommendations.find((r) => r.type === activeChartType)?.reason ??
             'A valid view of this data shape.'}
         </p>
       )}
 
+      {/* Data-derived insight strip */}
+      {!showTable && result.kind === 'series' && insights.length > 0 && (
+        <div className="mx-4 mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Chart insights">
+          {insights.map((insight) => (
+            <div key={insight.label} className="min-w-0 rounded-md border border-border/80 bg-surface-2/60 px-3 py-2">
+              <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-text-3">{insight.label}</p>
+              <p className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-text" title={insight.value}>{insight.value}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Body */}
-      <div className="px-3 pb-3 pt-2">
+      <div className="min-w-0 px-3 pb-4 pt-2">
         {result.kind === 'scalar' ? (
           <ScalarReadout result={result} />
-        ) : showTable || chartType === 'table' ? (
+        ) : showTable || activeChartType === 'table' ? (
           <DataGrid columns={tableColumns} rows={tableRows} maxRows={40} dense />
         ) : (
           <EChart
             option={option}
-            height={compact ? 260 : 340}
-            ariaLabel={`${CHART_LABELS[chartType]} chart of ${effectiveTitle}`}
+            height={compact ? 300 : 420}
+            ariaLabel={`${CHART_LABELS[activeChartType]} chart of ${effectiveTitle}`}
           />
         )}
       </div>
@@ -285,4 +300,32 @@ function safeListDashboards(): DashboardDraft[] {
   } catch {
     return [];
   }
+}
+
+
+interface ChartInsight {
+  label: string;
+  value: string;
+}
+
+function buildChartInsights(result: NormalizedResult): ChartInsight[] {
+  if (result.kind !== 'series' || result.labels.length === 0 || result.series.length === 0) return [];
+  const primary = result.series[0];
+  const points = result.labels
+    .map((label, index) => ({ label, value: primary.values[index] }))
+    .filter((point): point is { label: string; value: number } =>
+      typeof point.value === 'number' && Number.isFinite(point.value),
+    );
+  if (points.length === 0) return [];
+
+  const highest = points.reduce((best, point) => point.value > best.value ? point : best);
+  const lowest = points.reduce((best, point) => point.value < best.value ? point : best);
+  const format = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const insights: ChartInsight[] = [
+    { label: 'Highest', value: highest.label + ' · ' + format(highest.value) },
+  ];
+  if (points.length > 1 && lowest.label !== highest.label) {
+    insights.push({ label: 'Lowest', value: lowest.label + ' · ' + format(lowest.value) });
+  }
+  return insights;
 }
