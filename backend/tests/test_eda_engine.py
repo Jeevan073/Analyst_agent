@@ -81,3 +81,23 @@ def test_eda_detects_day_first_date_strings_for_line_charts(tmp_path):
         if item["date_column"] == "Date" and item["value_column"] == "Price"
     )
     assert len(trend["points"]) >= 2
+
+
+
+def test_eda_excludes_identifier_columns_from_numeric_and_categorical_analysis(tmp_path):
+    path = tmp_path / "delivery.csv"
+    pd.DataFrame({
+        "Order_ID": [1001, 1002, 1003, 1004],
+        "Distance_km": [2.5, 5.0, 7.5, 10.0],
+        "Weather": ["Clear", "Rainy", "Clear", "Windy"],
+        "Customer_UUID": ["a1", "b2", "c3", "d4"],
+    }).to_csv(path, index=False)
+
+    result = analyze_dataset(str(path), "csv")
+
+    assert result["identifier_columns"] == ["Order_ID", "Customer_UUID"]
+    assert result["identifier_column_count"] == 2
+    assert [item["column"] for item in result["numeric_summary"]] == ["Distance_km"]
+    assert [item["column"] for item in result["categorical_summary"]] == ["Weather"]
+    assert list(result["distributions"]) == ["Distance_km"]
+    assert result["numeric_column_count"] == 1
