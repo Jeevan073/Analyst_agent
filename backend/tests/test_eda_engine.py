@@ -56,6 +56,7 @@ def test_eda_builds_date_trends_and_category_numeric_comparisons(tmp_path):
     )
     assert trend["interval"] == "day"
     assert sum(point["sum"] for point in trend["points"]) == 100
+    assert all({"median", "min", "max"}.issubset(point) for point in trend["points"])
 
     comparison = next(
         item for item in result["grouped_comparisons"]
@@ -63,6 +64,13 @@ def test_eda_builds_date_trends_and_category_numeric_comparisons(tmp_path):
     )
     assert {group["category"] for group in comparison["groups"]} == {"North", "South"}
     assert all(len(group["box"]) == 5 for group in comparison["groups"])
+    north = next(group for group in comparison["groups"] if group["category"] == "North")
+    assert north["sum"] == 40
+    assert north["mean"] == 20
+    assert north["median"] == 20
+    assert north["min"] == 10
+    assert north["max"] == 30
+    assert north["count"] == 2
 
 
 def test_eda_detects_day_first_date_strings_for_line_charts(tmp_path):
