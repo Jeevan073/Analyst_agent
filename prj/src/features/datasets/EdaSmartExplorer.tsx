@@ -11,7 +11,7 @@ export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaRespon
   const nums = data.numeric_summary.map(item => item.column);
   const cats = data.categorical_summary.filter(item => !data.date_columns.includes(item.column)).map(item => item.column);
   const dates = data.date_columns ?? [];
-  const [mode, setMode] = useState<Mode>(nums.length > 1 ? 'scatter' : cats.length ? 'bar' : 'histogram');
+  const [mode, setMode] = useState<Mode>(dates.length && nums.length ? 'line' : cats.length && nums.length ? 'groupedBar' : nums.length > 1 ? 'scatter' : cats.length ? 'bar' : 'histogram');
   const [x, setX] = useState(nums[0] ?? '');
   const [y, setY] = useState(nums[1] ?? nums[0] ?? '');
   const [cat, setCat] = useState(cats[0] ?? '');
