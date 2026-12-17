@@ -126,7 +126,7 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
         <Card><CardBody><p className="text-xs text-text-3">Missing cells</p><p className="mono-readout mt-1 text-xl">{formatNumber(data.missing_cell_count)}</p></CardBody></Card>
       </div>
 
-      <EdaSmartExplorer data={data} />
+      <EdaSmartExplorer data={data} bins={bins} onBinsChange={setBins} />
 
       <Card instrument>
         <CardHeader title="Numerical analysis" subtitle="Statistical summaries for every numeric column" />
