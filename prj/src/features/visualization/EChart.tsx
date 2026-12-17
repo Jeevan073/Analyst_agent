@@ -26,6 +26,7 @@ import {
   TitleComponent,
   DataZoomComponent,
   MarkLineComponent,
+  VisualMapComponent,
 } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsCoreOption } from 'echarts/core';
@@ -34,7 +35,7 @@ echarts.use([
   BarChart, LineChart, PieChart, ScatterChart, RadarChart,
   HeatmapChart, TreemapChart, FunnelChart, CustomChart, BoxplotChart,
   GridComponent, TooltipComponent, LegendComponent, TitleComponent,
-  DataZoomComponent, MarkLineComponent, CanvasRenderer,
+  DataZoomComponent, MarkLineComponent, VisualMapComponent, CanvasRenderer,
 ]);
 
 export function chartPalette(): string[] {
