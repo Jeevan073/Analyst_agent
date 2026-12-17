@@ -53,12 +53,7 @@ def execute_rag_request(
 ) -> dict:
     """Retrieve domain knowledge and generate a grounded answer."""
 
-    domain_mapping = {
-        "sales": "business_sales",
-        "medical": "healthcare",
-    }
-
-    rag_domain = domain_mapping.get(domain)
+    rag_domain = get_rag_domain(domain)
 
     if rag_domain is None:
         return {
