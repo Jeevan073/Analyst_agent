@@ -19,7 +19,7 @@ def _json_number(value):
 
 
 def _detect_date_columns(df):
-    """Detect datetime columns conservatively to avoid treating free text as dates."""
+    """Detect real date columns across common day-first, month-first and mixed formats."""
     detected = {}
     for column in df.columns:
         series = df[column]
@@ -27,26 +27,44 @@ def _detect_date_columns(df):
             parsed = pd.to_datetime(series, errors="coerce")
         elif pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(series):
             non_null = series.dropna()
-            if non_null.empty or pd.api.types.is_numeric_dtype(series):
+            if non_null.empty:
                 continue
-            name_hint = any(token in str(column).lower() for token in ("date", "time", "timestamp", "year"))
+            name_hint = any(
+                token in str(column).lower()
+                for token in ("date", "time", "timestamp", "datetime")
+            )
+            # Do not spend time parsing high-cardinality free text unless its
+            # column name explicitly indicates a date/time field.
             if not name_hint and non_null.nunique() > 500:
                 continue
-            try:
-                parsed_all = pd.to_datetime(series, errors="coerce")
-            except (ValueError, TypeError, OverflowError):
+
+            candidates = []
+            # format='mixed' handles columns containing more than one valid
+            # date representation; dayfirst supports common DD/MM/YYYY data.
+            for kwargs in (
+                {"format": "mixed", "dayfirst": True},
+                {"dayfirst": True},
+                {"dayfirst": False},
+            ):
+                try:
+                    candidate = pd.to_datetime(series, errors="coerce", **kwargs)
+                    candidates.append(candidate)
+                except (ValueError, TypeError, OverflowError):
+                    continue
+
+            if not candidates:
                 continue
-            valid_ratio = float(parsed_all.notna().sum()) / max(int(series.notna().sum()), 1)
+            parsed = max(candidates, key=lambda values: int(values.notna().sum()))
+            valid_ratio = float(parsed.notna().sum()) / max(int(series.notna().sum()), 1)
             if valid_ratio < 0.8:
                 continue
-            parsed = parsed_all
         else:
             continue
+
         valid = parsed.dropna()
-        if len(valid) >= 2:
+        if len(valid) >= 2 and valid.nunique() >= 2:
             detected[str(column)] = parsed
     return detected
-
 
 def analyze_dataset(file_path: str, file_format: str, bins: int = 20):
     df = load_dataset(file_path, file_format)
