@@ -48,7 +48,7 @@ export default function DashboardsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+    <div className="mx-auto w-full max-w-[1760px] px-4 pb-16 sm:px-6 lg:px-8 2xl:px-10">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-5 pt-6">
         <div>
           <h2 className="font-display text-2xl text-text">Dashboards</h2>
@@ -80,7 +80,7 @@ export default function DashboardsPage() {
           />
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {dashboards.map((draft) => {
             const charts = draft.cards.filter((c) => c.type === 'chart').length;
             const kpis = draft.cards.filter((c) => c.type === 'kpi').length;
