@@ -1,10 +1,10 @@
-
 from unittest.mock import MagicMock, patch
 
 from app.storage.dataset_registry import (
     initialize_database,
     register_dataset,
     get_dataset,
+    list_datasets,
 )
 
 
@@ -97,4 +97,62 @@ def test_get_dataset_not_found():
         result = get_dataset("ds_missing")
 
     assert result is None
+    connection.close.assert_called_once()
+
+
+def test_list_datasets_returns_newest_first():
+    connection = MagicMock()
+    cursor = connection.cursor.return_value
+    cursor.fetchall.return_value = [
+        (
+            "ds_new", "new.csv", "ds_new.csv", "csv", 200,
+            "uploads/ds_new.csv", "2026-12-17T10:00:00",
+        ),
+        (
+            "ds_old", "old.csv", "ds_old.csv", "csv", 100,
+            "uploads/ds_old.csv", "2026-12-16T10:00:00",
+        ),
+    ]
+    cursor.description = [
+        ("dataset_id",),
+        ("original_filename",),
+        ("stored_filename",),
+        ("file_format",),
+        ("file_size",),
+        ("file_path",),
+        ("uploaded_at",),
+    ]
+
+    with patch(
+        "app.storage.dataset_registry.get_connection",
+        return_value=connection,
+    ):
+        result = list_datasets()
+
+    assert [item["dataset_id"] for item in result] == ["ds_new", "ds_old"]
+    assert "ORDER BY uploaded_at DESC" in cursor.execute.call_args.args[0]
+    connection.close.assert_called_once()
+
+
+def test_list_datasets_returns_empty_list():
+    connection = MagicMock()
+    cursor = connection.cursor.return_value
+    cursor.fetchall.return_value = []
+    cursor.description = [
+        ("dataset_id",),
+        ("original_filename",),
+        ("stored_filename",),
+        ("file_format",),
+        ("file_size",),
+        ("file_path",),
+        ("uploaded_at",),
+    ]
+
+    with patch(
+        "app.storage.dataset_registry.get_connection",
+        return_value=connection,
+    ):
+        result = list_datasets()
+
+    assert result == []
     connection.close.assert_called_once()
