@@ -40,6 +40,7 @@ function buildSuggestions(
   }
 
   type Column = (typeof columns)[number];
+  const totalRows = profile?.profile.total_rows ?? 0;
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
   const tokens = (value: string) => normalize(value).split('_').filter(Boolean);
   const isNumericType = (type: string) => /int|float|double|decimal|numeric|number|long|short/i.test(type);
@@ -51,8 +52,8 @@ function buildSuggestions(
     const explicitId = nameTokens.some((token) =>
       ['id', 'uuid', 'guid', 'index', 'serial', 'row_number'].includes(token),
     );
-    const nearUnique = profile.profile.total_rows > 0 &&
-      column.unique_values / profile.profile.total_rows >= 0.98 &&
+    const nearUnique = totalRows > 0 &&
+      column.unique_values / totalRows >= 0.98 &&
       column.unique_values > 20;
     return explicitId || (nearUnique && /code|number|key|ref/i.test(column.column_name));
   };
@@ -77,8 +78,8 @@ function buildSuggestions(
     if (name.some((token) => ['distance', 'experience', 'age', 'year', 'latitude', 'longitude', 'id', 'index'].includes(token))) score -= 15;
     if (name.some((token) => ['target', 'outcome', 'result', 'performance', 'delivery', 'response', 'completion', 'elapsed', 'turnaround'].includes(token))) score += 15;
     if (name.some((token) => ['preparation', 'setup', 'input', 'initial', 'planned'].includes(token))) score -= 5;
-    const cardinality = profile.profile.total_rows
-      ? column.unique_values / profile.profile.total_rows
+    const cardinality = totalRows
+      ? column.unique_values / totalRows
       : 0;
     if (cardinality > 0.9 && column.unique_values > 30) score -= 5;
     if (column.missing_percentage > 50) score -= 8;
