@@ -88,9 +88,12 @@ export function EChart({
     chartRef.current = chart;
 
     const observer = new ResizeObserver(() => {
-      chart.resize();
+      // ECharts can mount while a dashboard card is still settling its grid
+      // width. Resize on every observed layout change to avoid clipped plots.
+      chart.resize({ animation: { duration: 0 } });
     });
     observer.observe(containerRef.current);
+    chart.resize();
 
     return () => {
       observer.disconnect();
@@ -102,6 +105,7 @@ export function EChart({
   useEffect(() => {
     if (chartRef.current && option) {
       chartRef.current.setOption(option, true);
+      chartRef.current.resize({ animation: { duration: 0 } });
     }
   }, [option]);
 
