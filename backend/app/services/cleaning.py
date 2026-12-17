@@ -38,6 +38,35 @@ def initialize_cleaning_table():
         connection.close()
 
 
+
+def get_cleaning_lineage(dataset_id):
+    """Return cleaning runs where this dataset is either the source or output."""
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            SELECT cleaned_id, source_dataset_id, file_path,
+                   approved_proposals, created_at
+            FROM cleaning_runs
+            WHERE source_dataset_id = %s OR cleaned_id = %s
+            ORDER BY created_at DESC
+        """, (dataset_id, dataset_id))
+        rows = cursor.fetchall()
+        return [
+            {
+                "cleaned_id": row[0],
+                "source_dataset_id": row[1],
+                "file_path": row[2],
+                "approved_operations": json.loads(row[3] or "[]"),
+                "created_at": row[4],
+            }
+            for row in rows
+        ]
+    finally:
+        cursor.close()
+        connection.close()
+
+
 def generate_cleaning_proposals(file_path, file_format):
     df = load_dataset(file_path, file_format)
     proposals = []
