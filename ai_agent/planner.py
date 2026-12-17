@@ -376,6 +376,48 @@ def create_analysis_plan(
                     ascending=asks_lowest,
                 )
 
+    # Resolve explicit time-grain requests from the available dataset schema.
+    if request.dataset_profile:
+        normalized_time_question = question.replace("_", " ").replace("-", " ")
+        granularity_terms = (
+            ("month", "month"),
+            ("monthly", "month"),
+            ("week", "week"),
+            ("weekly", "week"),
+            ("quarter", "quarter"),
+            ("quarterly", "quarter"),
+            ("year", "year"),
+            ("yearly", "year"),
+            ("daily", "day"),
+        )
+        requested_granularity = next(
+            (grain for term, grain in granularity_terms if term in normalized_time_question),
+            None,
+        )
+        if requested_granularity:
+            date_column = None
+            metric_column = None
+            for item in request.dataset_profile.columns:
+                name = item.name
+                normalized_name = name.lower().replace("_", " ").replace("-", " ")
+                dtype = str(item.data_type or "").lower()
+                is_date = "date" in dtype or "time" in dtype or "date" in normalized_name
+                if is_date and all(token in normalized_time_question for token in normalized_name.split()):
+                    date_column = name
+                elif any(token in dtype for token in ("int", "float", "double", "decimal", "numeric")):
+                    tokens = [token for token in normalized_name.split() if token not in {"id"}]
+                    if tokens and all(token in normalized_time_question for token in tokens):
+                        metric_column = name
+            if date_column and metric_column:
+                operation = "sum" if any(term in question for term in ("total", "sum")) else "mean"
+                return AnalysisPlan(
+                    intent=Intent.AGGREGATE,
+                    operation=operation,
+                    column=metric_column,
+                    group_by=date_column,
+                    date_granularity=requested_granularity,
+                )
+
     # Route deterministic dataset-quality questions directly to profiling.
     # These questions need factual profile metadata, not LLM interpretation
     # or a knowledge-base lookup.
