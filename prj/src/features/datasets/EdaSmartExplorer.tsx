@@ -6,14 +6,13 @@ import { EChart, chartTheme } from '@/features/visualization/EChart';
 
 type Mode = 'histogram' | 'boxplot' | 'bar' | 'donut' | 'scatter' | 'heatmap';
 
-export function EdaSmartExplorer({ data }: { data: EdaResponse }) {
+export function EdaSmartExplorer({ data, bins, onBinsChange }: { data: EdaResponse; bins: number; onBinsChange: (value: number) => void }) {
   const nums = data.numeric_summary.map(x => x.column);
   const cats = data.categorical_summary.map(x => x.column);
   const [mode, setMode] = useState<Mode>(nums.length > 1 ? 'scatter' : cats.length ? 'bar' : 'histogram');
   const [x, setX] = useState(nums[0] ?? '');
   const [y, setY] = useState(nums[1] ?? '');
   const [cat, setCat] = useState(cats[0] ?? '');
-  const [bins, setBins] = useState(20);
   const modes: Mode[] = [...(nums.length ? ['histogram','boxplot'] as Mode[] : []), ...(cats.length ? ['bar','donut'] as Mode[] : []), ...(nums.length > 1 ? ['scatter','heatmap'] as Mode[] : [])];
   const summary = data.numeric_summary.find(v => v.column === x);
   const dist = data.distributions[x];
@@ -50,7 +49,7 @@ export function EdaSmartExplorer({ data }: { data: EdaResponse }) {
       {['histogram','boxplot','scatter'].includes(mode) && <label className="text-xs text-text-2">X column<select className={cls} value={x} onChange={e=>setX(e.target.value)}>{nums.map(v=><option key={v}>{v}</option>)}</select></label>}
       {mode==='scatter' && <label className="text-xs text-text-2">Y column<select className={cls} value={y} onChange={e=>setY(e.target.value)}>{nums.filter(v=>v!==x).map(v=><option key={v}>{v}</option>)}</select></label>}
       {['bar','donut'].includes(mode) && <label className="text-xs text-text-2">Category column<select className={cls} value={cat} onChange={e=>setCat(e.target.value)}>{cats.map(v=><option key={v}>{v}</option>)}</select></label>}
-      {mode==='histogram' && <label className="text-xs text-text-2">Bins<select className={cls} value={bins} onChange={e=>setBins(Number(e.target.value))}>{[5,10,15,20,30,40,50].map(v=><option key={v}>{v}</option>)}</select></label>}
+      {mode==='histogram' && <label className="text-xs text-text-2">Bins<select className={cls} value={bins} onChange={e=>onBinsChange(Number(e.target.value))}>{[5,10,15,20,30,40,50].map(v=><option key={v}>{v}</option>)}</select></label>}
     </div>
     <EChart option={option} height={360} ariaLabel={mode+' chart'}/>
     <p className="mt-2 text-xs text-text-3">{mode==='scatter' ? 'Scatter uses up to 1,000 actual rows; records missing either value are excluded.' : mode==='heatmap' ? 'Pearson correlation for up to 12 numeric columns.' : mode==='bar'||mode==='donut' ? 'Actual frequency counts for the most common category values.' : mode==='boxplot' ? 'Five-number summary: minimum, Q1, median, Q3 and maximum.' : 'Actual frequency distribution of the selected numeric column.'}</p>
