@@ -9,6 +9,11 @@ import pandas as pd
 from app.services.profiling import load_dataset
 from app.storage.database import get_connection
 from app.storage.dataset_registry import register_dataset, delete_dataset
+from app.services.domain_detection import (
+    get_saved_domain,
+    process_domain,
+    save_domain,
+)
 
 
 def initialize_cleaning_table():
@@ -240,6 +245,17 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids, original_fi
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
     }
 
+    # Preserve the source domain on every cleaned version. If the source has
+    # no saved domain yet, attempt detection against the source dataset first.
+    # This keeps the analyst domain aligned across multi-step cleaning lineage.
+    source_domain = get_saved_domain(dataset_id)
+    if source_domain is None:
+        source_metadata = {"file_path": file_path, "file_format": file_format}
+        detected = process_domain(source_metadata)
+        if detected["suggested_domain"] != "unknown":
+            save_domain(dataset_id, detected["suggested_domain"], "automatic")
+            source_domain = get_saved_domain(dataset_id)
+
     # Register the cleaned dataset and its lineage as one logical operation.
     # These writes use separate connections, so compensate explicitly if the
     # cleaning-history insert fails after the dataset registry insert commits.
@@ -247,6 +263,9 @@ def apply_cleaning(dataset_id, file_path, file_format, approved_ids, original_fi
     try:
         register_dataset(cleaned_metadata)
         registered = True
+
+        if source_domain is not None:
+            save_domain(cleaned_id, source_domain["domain"], "inherited")
 
         connection = get_connection()
         cursor = connection.cursor()
