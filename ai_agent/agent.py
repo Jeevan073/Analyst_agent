@@ -240,6 +240,65 @@ def generate_profile_answer(profile, question: str | None = None) -> str:
             return f"This dataset contains {count} duplicate rows."
         return "Duplicate-row statistics are not available in the dataset profile."
 
+    if any(term in question_text for term in ("numerical", "numeric", "categorical", "data types", "column types")):
+        numeric_columns = []
+        categorical_columns = []
+        other_columns = []
+        for item in columns:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("column_name", "Unknown")
+            dtype = str(item.get("data_type", "")).lower()
+            if any(token in dtype for token in ("int", "float", "double", "decimal", "numeric")):
+                numeric_columns.append(name)
+            elif any(token in dtype for token in ("object", "str", "string", "category", "bool")):
+                categorical_columns.append(name)
+            else:
+                other_columns.append(f"{name} ({dtype or 'unknown type'})")
+        answer = (
+            "Numerical columns: " + (", ".join(numeric_columns) or "None") +
+            "\\nCategorical columns: " + (", ".join(categorical_columns) or "None")
+        )
+        if other_columns:
+            answer += "\\nOther data types: " + ", ".join(other_columns)
+        return answer
+
+    statistic_terms = ("minimum", "maximum", "average", "mean", "min", "max")
+    if any(term in question_text for term in statistic_terms):
+        requested = []
+        if "minimum" in question_text or "min" in question_text:
+            requested.append(("minimum", "minimum"))
+        if "maximum" in question_text or "max" in question_text:
+            requested.append(("maximum", "maximum"))
+        if "average" in question_text or "mean" in question_text:
+            requested.append(("average", "average"))
+        # Resolve the metric from an exact column name or a clear natural-language alias.
+        selected = None
+        for item in columns:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("column_name", ""))
+            normalized = name.lower().replace("_", " ")
+            if name and (name.lower() in question_text or normalized in question_text):
+                selected = item
+                break
+        if selected is None and "delivery" in question_text:
+            selected = next(
+                (item for item in columns if isinstance(item, dict)
+                 and "delivery" in str(item.get("column_name", "")).lower()),
+                None,
+            )
+        if selected is not None and requested:
+            name = selected.get("column_name", "the selected column")
+            lines = []
+            for label, key in requested:
+                value = selected.get(key)
+                if value is not None:
+                    lines.append(f"{label.title()} {name}: {_format_value(value)}")
+            if lines:
+                return "\\n".join(lines)
+            return f"Minimum, maximum and average statistics are unavailable for {name}."
+
     if any(term in question_text for term in ("missing", "null", "blank", "empty value")):
         missing_by_column = []
         total_missing = 0
