@@ -107,7 +107,21 @@ def analyze_dataset(file_path: str, file_format: str, bins: int = 20):
                     })
         correlations.sort(key=lambda item: abs(item["correlation"]), reverse=True)
 
+    # Bounded, deterministic sample for interactive relationship charts.
+    numeric_columns = [str(column) for column in numeric.columns]
+    numeric_sample = []
+    if numeric_columns:
+        sample = df[numeric.columns].head(1000)
+        numeric_sample = [
+            {
+                str(column): _json_number(value)
+                for column, value in row.items()
+            }
+            for row in sample.to_dict(orient="records")
+        ]
+
     return {
+        "numeric_sample": numeric_sample,
         "row_count": int(df.shape[0]),
         "column_count": int(df.shape[1]),
         "numeric_column_count": int(len(numeric.columns)),
