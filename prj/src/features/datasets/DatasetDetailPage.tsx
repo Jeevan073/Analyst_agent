@@ -16,14 +16,16 @@ import { formatBytes, formatDate } from '@/utils/format';
 import { ProfilePanel, PreviewPanel } from './ProfilePanel';
 import { DomainPanel } from './DomainPanel';
 import { CleaningPanel } from './CleaningPanel';
+import { EdaPanel } from './EdaPanel';
 
-type Tab = 'overview' | 'profile' | 'domain' | 'cleaning' | 'preview';
+type Tab = 'overview' | 'profile' | 'domain' | 'cleaning' | 'eda' | 'preview';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'profile', label: 'Profile' },
   { id: 'domain', label: 'Domain' },
   { id: 'cleaning', label: 'Cleaning' },
+  { id: 'eda', label: 'EDA' },
   { id: 'preview', label: 'Preview' },
 ];
 
@@ -176,6 +178,8 @@ export default function DatasetDetailPage() {
         {tab === 'domain' && <DomainPanel datasetId={datasetId} columns={knownColumns} />}
 
         {tab === 'cleaning' && <CleaningPanel datasetId={datasetId} />}
+
+        {tab === 'eda' && <EdaPanel datasetId={datasetId} />}
 
         {profile && tab === 'preview' && <PreviewPanel profile={profile.profile} />}
       </div>
