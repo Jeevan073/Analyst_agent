@@ -5,8 +5,8 @@ from app.services.profiling import profile_dataset
 
 def test_profile_quality_score_reports_missing_duplicates_and_whitespace(monkeypatch):
     frame = pd.DataFrame({
-        "name": [" Alice ", "Bob", "Bob"],
-        "amount": [10.0, None, 20.0],
+        "name": [" Alice ", "Bob", "Bob", "Bob"],
+        "amount": [10.0, None, 20.0, 20.0],
     })
     monkeypatch.setattr(
         "app.services.profiling.load_dataset",
