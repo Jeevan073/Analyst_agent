@@ -57,7 +57,7 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
       <Card instrument>
         <CardHeader title="Outlier screening" subtitle="IQR rule: values below Q1 − 1.5×IQR or above Q3 + 1.5×IQR" />
         <CardBody>
-          {data.outlier_summary.length === 0 ? <EmptyState title="No numeric columns to screen" showField={false} /> : (
+          {data.outlier_summary.length === 0 ? <EmptyState title="No numeric columns to screen" description="Add or select a dataset with numeric columns to inspect outliers." showField={false} /> : (
             <div className="space-y-2">{data.outlier_summary.map(row => <div key={row.column} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 py-2 last:border-0">
               <span className="font-mono text-sm">{row.column}</span>
               <div className="flex items-center gap-3 text-sm text-text-2"><span>{formatNumber(row.outlier_count)} flagged</span><Badge tone={row.outlier_count ? 'caution' : 'positive'}>{row.outlier_percentage}%</Badge></div>
@@ -82,7 +82,7 @@ export function EdaPanel({ datasetId }: { datasetId: string }) {
       <Card instrument>
         <CardHeader title="Categorical analysis" subtitle="Top 20 values per categorical column" />
         <CardBody>
-          {data.categorical_summary.length === 0 ? <EmptyState title="No categorical columns" showField={false} /> : (
+          {data.categorical_summary.length === 0 ? <EmptyState title="No categorical columns" description="This dataset does not contain categorical columns to summarize." showField={false} /> : (
             <div className="grid gap-4 md:grid-cols-2">{data.categorical_summary.map(column => <div key={column.column} className="rounded-md border border-border p-3">
               <div className="mb-2 flex items-center justify-between gap-2"><span className="font-mono text-sm">{column.column}</span><span className="text-xs text-text-3">{formatNumber(column.unique)} unique</span></div>
               <div className="space-y-1.5">{column.top_values.slice(0, 8).map(item => <div key={item.value} className="flex justify-between gap-3 text-xs"><span className="truncate text-text-2">{item.value}</span><span className="mono-readout">{formatNumber(item.count)}</span></div>)}</div>
