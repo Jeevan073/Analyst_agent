@@ -185,13 +185,14 @@ def analyze_dataset(file_path: str, file_format: str, bins: int = 20):
                 frame["period"] = frame["period"].dt.to_period("W").dt.start_time
             else:
                 frame["period"] = frame["period"].dt.floor("D")
-            grouped = frame.groupby("period", sort=True)["value"].agg(["sum", "mean", "count"]).reset_index()
+            grouped = frame.groupby("period", sort=True)["value"].agg(["sum", "mean", "median", "min", "max", "count"]).reset_index()
             date_numeric_series.append({
                 "date_column": date_name, "value_column": str(value_column), "interval": interval,
                 "points": [{
                     "period": row["period"].isoformat(),
                     "sum": _json_number(row["sum"]), "mean": _json_number(row["mean"]),
-                    "count": int(row["count"]),
+                    "median": _json_number(row["median"]), "min": _json_number(row["min"]),
+                    "max": _json_number(row["max"]), "count": int(row["count"]),
                 } for _, row in grouped.iterrows()],
             })
 
@@ -209,13 +210,14 @@ def analyze_dataset(file_path: str, file_format: str, bins: int = 20):
             if frame.empty:
                 continue
             grouped = frame.groupby("category", sort=False)["value"]
-            stats = grouped.agg(["sum", "mean", "count"])
+            stats = grouped.agg(["sum", "mean", "median", "min", "max", "count"])
             quantiles = grouped.quantile([0.25, 0.5, 0.75]).unstack()
             grouped_comparisons.append({
                 "category_column": str(category_column), "value_column": str(value_column),
                 "groups": [{
                     "category": str(label), "sum": _json_number(row["sum"]),
-                    "mean": _json_number(row["mean"]), "count": int(row["count"]),
+                    "mean": _json_number(row["mean"]), "median": _json_number(row["median"]),
+                    "min": _json_number(row["min"]), "max": _json_number(row["max"]), "count": int(row["count"]),
                     "box": [
                         _json_number(frame.loc[frame["category"] == label, "value"].min()),
                         _json_number(quantiles.loc[label, 0.25]),
