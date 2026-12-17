@@ -16,10 +16,10 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
   // Give the plot the available card space while reserving enough room for
   // readable axis labels. Horizontal charts need extra left room for names.
   const grid = {
-    left: type === 'hbar' ? 30 : 24,
-    right: type === 'hbar' ? 42 : 28,
+    left: type === 'hbar' ? 42 : 34,
+    right: type === 'hbar' ? 48 : 34,
     top: result.series.length > 1 ? 48 : 30,
-    bottom: type === 'hbar' ? 26 : labels.length > 8 ? 68 : 52,
+    bottom: type === 'hbar' ? 30 : labels.length > 8 ? 76 : 58,
     containLabel: true,
   };
 
@@ -46,7 +46,7 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
       rotate: labels.length > 6 && type !== 'hbar' ? 32 : 0,
       hideOverlap: true,
       overflow: 'truncate',
-      width: 104,
+      width: 132,
     },
   };
 
@@ -156,7 +156,7 @@ export function buildOption(result: NormalizedResult, type: ChartType): EChartsC
       return {
         color: palette,
         tooltip: { ...baseTooltip, trigger: 'item' as const },
-        legend: { ...legendStyle(theme), bottom: 0, top: undefined, left: 'center', width: '92%', itemGap: 12, textStyle: { color: theme.text, fontSize: 11, fontWeight: 500 } },
+        legend: { ...legendStyle(theme), bottom: 2, top: undefined, left: 'center', width: '94%', itemGap: 14, textStyle: { color: theme.text, fontSize: 12, fontWeight: 500 } }, 
         series: [
           {
             type: 'pie' as const,
