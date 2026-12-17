@@ -22,3 +22,11 @@ __pycache__/
 /backend/storage/*.db
 rag/storage/chroma_db/
 **/.pytest_cache/
+# Frontend generated files and dependencies
+**/node_modules/
+**/dist/
+**/build/
+**/*.log
+**/*.tsbuildinfo
+**/.env*
+!**/.env.example

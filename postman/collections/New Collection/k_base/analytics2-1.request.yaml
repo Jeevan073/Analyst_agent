@@ -1,0 +1,20 @@
+$kind: http-request
+name: analytics2
+url: http://127.0.0.1:8000/api/datasets/ds_e4be1e7a051942de8a78c29fc90dcf41/analytics
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"operation\": \"sum\",\r
+
+    \  \"column\": \"Sales\",\r
+
+    \  \"group_by\": \"Order Date\",\r
+
+    \  \"sort_by\": \"group\",\r
+
+    \  \"ascending\": true\r
+
+    }"
+order: 2000

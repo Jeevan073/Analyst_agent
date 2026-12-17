@@ -1,0 +1,58 @@
+/**
+ * Dataset API — verified endpoints only.
+ * POST /api/datasets/upload
+ * GET  /api/datasets/{id}/profile
+ * POST /api/datasets/{id}/domain          (auto detect or manual assign)
+ * GET  /api/datasets/{id}/domain
+ * POST /api/datasets/{id}/cleaning/proposals
+ * POST /api/datasets/{id}/cleaning/apply
+ */
+
+import type {
+  CleaningApplyResponse,
+  CleaningProposalsResponse,
+  Domain,
+  DomainAssignResponse,
+  DomainDetectResponse,
+  DomainGetResponse,
+  ProfileResponse,
+  UploadResponse,
+} from '@/types/api';
+import { apiGet, apiPost, apiPostForm } from './client';
+
+export function uploadDataset(file: File): Promise<UploadResponse> {
+  const form = new FormData();
+  form.append('file', file);
+  return apiPostForm<UploadResponse>('/datasets/upload', form, 180_000);
+}
+
+export function fetchProfile(datasetId: string): Promise<ProfileResponse> {
+  return apiGet<ProfileResponse>(`/datasets/${datasetId}/profile`);
+}
+
+/** Automatic domain detection (no request body). */
+export function detectDomain(datasetId: string): Promise<DomainDetectResponse> {
+  return apiPost<DomainDetectResponse>(`/datasets/${datasetId}/domain`);
+}
+
+/** Manual domain assignment. */
+export function assignDomain(datasetId: string, domain: Domain): Promise<DomainAssignResponse> {
+  return apiPost<DomainAssignResponse>(`/datasets/${datasetId}/domain`, { domain });
+}
+
+export function getDomain(datasetId: string): Promise<DomainGetResponse> {
+  return apiGet<DomainGetResponse>(`/datasets/${datasetId}/domain`);
+}
+
+export function fetchCleaningProposals(datasetId: string): Promise<CleaningProposalsResponse> {
+  return apiPost<CleaningProposalsResponse>(`/datasets/${datasetId}/cleaning/proposals`);
+}
+
+export function applyCleaning(
+  datasetId: string,
+  approvedProposalIds: string[],
+): Promise<CleaningApplyResponse> {
+  return apiPost<CleaningApplyResponse>(`/datasets/${datasetId}/cleaning/apply`, {
+    approved_proposal_ids: approvedProposalIds,
+  });
+}
