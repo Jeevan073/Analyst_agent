@@ -72,6 +72,6 @@ export function deleteDataset(datasetId: string): Promise<{ message: string; dat
 
 
 /** Fetch factual, chart-ready EDA results for the selected dataset. */
-export function fetchEda(datasetId: string): Promise<EdaResponse> {
-  return apiGet<EdaResponse>(`/datasets/${datasetId}/eda`);
+export function fetchEda(datasetId: string, bins = 20): Promise<EdaResponse> {
+  return apiGet<EdaResponse>(`/datasets/${datasetId}/eda?bins=${bins}`);
 }
